@@ -45,11 +45,12 @@ done
 # ---------- checks ----------
 [ "$(id -u)" -eq 0 ] || die "run as root (sudo -i)"
 [ -r /etc/os-release ] || die "cannot detect the operating system"
-. /etc/os-release
-case "${ID:-}" in
+# Read in a subshell: os-release defines VERSION, which would overwrite ours.
+OS_ID=$(. /etc/os-release && echo "${ID:-}")
+case "$OS_ID" in
   ubuntu) ;;
   debian) yellow "! Debian is not officially supported but usually works." ;;
-  *) die "unsupported OS '${ID:-unknown}': PortPanel supports Ubuntu" ;;
+  *) die "unsupported OS '${OS_ID:-unknown}': PortPanel supports Ubuntu" ;;
 esac
 case "$(uname -m)" in
   x86_64|amd64)  ARCH=amd64 ;;

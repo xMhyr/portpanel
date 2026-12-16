@@ -34,7 +34,12 @@ do_update() {
 
 do_uninstall() {
   confirm "Remove PortPanel? All forwards stop working" || return 0
+  local port
+  port=$(core info 2>/dev/null | sed -n 's#^URL:.*:\([0-9]*\)/.*#\1#p')
   systemctl disable --now portpanel 2>/dev/null
+  if [ -n "$port" ] && command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q "Status: active"; then
+    ufw delete allow "$port"/tcp >/dev/null 2>&1 || true
+  fi
   core teardown || true
   rm -f /etc/systemd/system/portpanel.service /etc/sysctl.d/99-portpanel.conf
   systemctl daemon-reload
