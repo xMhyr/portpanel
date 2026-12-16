@@ -37,6 +37,7 @@ func Ensure(ctx context.Context, base, mask uint32) error {
 	if err := os.WriteFile("/proc/sys/net/ipv4/ip_forward", []byte("1"), 0o644); err != nil {
 		return fmt.Errorf("enable ip_forward: %w", err)
 	}
+	TuneConntrack()
 	ipt, err := exec.LookPath("iptables")
 	if err != nil {
 		return nil // no iptables at all: nothing can drop our packets there

@@ -11,12 +11,12 @@ func TestRender(t *testing.T) {
 	out, err := Render([]model.Forward{
 		{ID: 1, Protocol: model.Both, ListenPort: 8443, TargetIP: "1.2.3.4", TargetPort: 443, Enabled: true},
 		{ID: 7, Protocol: model.UDP, ListenPort: 53, TargetIP: "5.6.7.8", TargetPort: 5353, Enabled: true},
-	})
+	}, Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"delete table ip portpanel",
+		"delete table ip portpanel", "delete table netdev portpanel",
 		"counter f1_u { }", "counter f7_d { }",
 		`0x50500001 : "f1_u", 0x50500007 : "f7_u"`,
 		"fib daddr type local tcp dport 8443 ct mark set 0x50500001 dnat to 1.2.3.4:443",
@@ -31,15 +31,49 @@ func TestRender(t *testing.T) {
 	if strings.Contains(out, "tcp dport 53 ") {
 		t.Error("udp-only forward produced a tcp rule")
 	}
+	if strings.Contains(out, "flowtable") || strings.Contains(out, "table netdev portpanel {") {
+		t.Error("slow mode must not create a fast path")
+	}
 }
 
-func TestRenderEmpty(t *testing.T) {
-	out, err := Render(nil)
+func TestRenderFast(t *testing.T) {
+	out, err := Render([]model.Forward{
+		{ID: 1, Protocol: model.Both, ListenPort: 52242, TargetIP: "9.9.9.9", TargetPort: 52242},
+		{ID: 2, Protocol: model.TCP, ListenPort: 8443, TargetIP: "1.2.3.4", TargetPort: 443},
+		{ID: 3, Protocol: model.Both, ListenPort: 9443, TargetIP: "1.2.3.4", TargetPort: 443},
+	}, Options{Fast: true, Devices: []string{"eth1", "eth0"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(out, "elements") {
-		t.Error("empty map must not have elements")
+	for _, want := range []string{
+		`devices = { "eth0", "eth1" }`,
+		"elements = { 0x50500001 }", // only the forward with a unique target is offloaded
+		"ct mark @fast meta l4proto { tcp, udp } flow add @ft return",
+		`0x50500002 : "f2_u", 0x50500003 : "f3_u"`, // shared target stays on the slow path
+		`9.9.9.9 . tcp . 52242 : "f1_d", 9.9.9.9 . udp . 52242 : "f1_d"`,
+		`tcp . 52242 : "f1_u", udp . 52242 : "f1_u"`,
+		`type filter hook ingress device "eth0" priority -10`,
+		`type filter hook ingress device "eth1" priority -10`,
+		"counter name ip saddr . meta l4proto . th sport map @rep return",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+	if strings.Count(out, "counter f1_u { }") != 1 {
+		t.Error("a fast forward must have exactly one pair of counters")
+	}
+}
+
+func TestRenderEmpty(t *testing.T) {
+	for _, o := range []Options{{}, {Fast: true, Devices: []string{"eth0"}}} {
+		out, err := Render(nil, o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(out, "elements") {
+			t.Error("empty map must not have elements")
+		}
 	}
 }
 

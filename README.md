@@ -55,7 +55,15 @@ portpanel uninstall
 client ──► server:LISTEN_PORT ──(nftables DNAT + masquerade)──► DEST_IP:DEST_PORT
 ```
 
-- All rules live in a dedicated nftables table `ip portpanel`; nothing else is touched.
+- All rules live in dedicated nftables tables `ip portpanel` and `netdev portpanel`; nothing else is touched.
+- **Fast path:** once a connection is set up it is handed to an nftables flowtable, so its packets
+  skip most of netfilter (in a test, kernel CPU for the same transfer fell from 4.4% to 1.9%).
+  Those forwards are counted at ingress by their address tuple, with the same accuracy. Forwards
+  that share one destination ip:port use the standard path. If the kernel does not support
+  flowtables the panel falls back to the standard path by itself; `PORTPANEL_FASTPATH=0` in the
+  service environment turns the fast path off.
+- The connection-tracking table limit is raised to fit the server's RAM, so busy servers with
+  many users do not silently drop new connections.
 - Each forward's connections carry a conntrack mark, used for O(1) per-packet traffic counting,
   for masquerading, and to cut connections when a forward is disabled.
 - One narrow iptables `ACCEPT` rule (matching only that mark) is added so Docker/ufw `DROP`

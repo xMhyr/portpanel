@@ -6,7 +6,11 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"log"
+	"os"
 	"os/exec"
+	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 
@@ -22,13 +26,23 @@ type Backend struct {
 	mu   sync.Mutex
 	conn *nftables.Conn // lasting netlink socket, reused for counter reads
 	tbl  *nftables.Table
+	ntbl *nftables.Table
 	nft  string
+	ip   string
 	ct   string
+	// fast path state: wanted unless PORTPANEL_FASTPATH=0; disabled after the
+	// kernel refuses it once (old kernel, missing module).
+	fastOff bool
+	fastOn  bool
 }
 
 // New returns the nftables backend.
 func New() *Backend {
-	return &Backend{tbl: &nftables.Table{Name: TableName, Family: nftables.TableFamilyIPv4}}
+	return &Backend{
+		tbl:     &nftables.Table{Name: TableName, Family: nftables.TableFamilyIPv4},
+		ntbl:    &nftables.Table{Name: TableName, Family: nftables.TableFamilyNetdev},
+		fastOff: os.Getenv("PORTPANEL_FASTPATH") == "0",
+	}
 }
 
 // Name implements forwarder.Backend.
@@ -44,6 +58,7 @@ func (b *Backend) Init(ctx context.Context) error {
 	}
 	b.nft = p
 	b.ct, _ = exec.LookPath("conntrack") // optional
+	b.ip, _ = exec.LookPath("ip")
 	if b.conn == nil {
 		c, err := nftables.New(nftables.AsLasting())
 		if err != nil {
@@ -56,12 +71,35 @@ func (b *Backend) Init(ctx context.Context) error {
 
 // Apply implements forwarder.Backend.
 func (b *Backend) Apply(ctx context.Context, fwds []model.Forward) error {
-	script, err := Render(fwds)
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	opt := Options{}
+	if !b.fastOff {
+		opt = Options{Fast: true, Devices: b.devices(ctx, fwds)}
+	}
+	script, err := Render(fwds, opt)
 	if err != nil {
 		return err
 	}
-	b.mu.Lock()
-	defer b.mu.Unlock()
+	err = b.run(ctx, script)
+	if err != nil && opt.Fast {
+		// The kernel refused the fast path: keep forwarding on the plain path.
+		log.Printf("nft: fast path unavailable, using the standard path: %v", err)
+		b.fastOff = true
+		if script, err = Render(fwds, Options{}); err != nil {
+			return err
+		}
+		err = b.run(ctx, script)
+		opt.Fast = false
+	}
+	if err == nil && opt.Fast != b.fastOn {
+		b.fastOn = opt.Fast
+		log.Printf("nft: fast path %s", map[bool]string{true: "on (" + strings.Join(opt.Devices, ", ") + ")", false: "off"}[opt.Fast])
+	}
+	return err
+}
+
+func (b *Backend) run(ctx context.Context, script string) error {
 	cmd := exec.CommandContext(ctx, b.nft, "-f", "-")
 	cmd.Stdin = strings.NewReader(script)
 	var stderr bytes.Buffer
@@ -72,7 +110,54 @@ func (b *Backend) Apply(ctx context.Context, fwds []model.Forward) error {
 	return nil
 }
 
+// devices returns the interfaces traffic of the forwards can enter or leave
+// by: every physical NIC, the default-route devices and the devices that
+// lead to each target. The fast path and its counters cover exactly these.
+func (b *Backend) devices(ctx context.Context, fwds []model.Forward) []string {
+	set := map[string]bool{}
+	if ents, err := os.ReadDir("/sys/class/net"); err == nil {
+		for _, e := range ents {
+			n := e.Name()
+			if _, err := os.Stat(filepath.Join("/sys/class/net", n, "device")); err == nil {
+				set[n] = true
+			}
+		}
+	}
+	if b.ip != "" {
+		parse := func(out []byte) {
+			f := strings.Fields(string(out))
+			for i := 0; i+1 < len(f); i++ {
+				if f[i] == "dev" {
+					set[f[i+1]] = true
+				}
+			}
+		}
+		if out, err := exec.CommandContext(ctx, b.ip, "-o", "-4", "route", "show", "default").Output(); err == nil {
+			parse(out)
+		}
+		seen := map[string]bool{}
+		for _, f := range fwds {
+			if seen[f.TargetIP] {
+				continue
+			}
+			seen[f.TargetIP] = true
+			if out, err := exec.CommandContext(ctx, b.ip, "-o", "-4", "route", "get", f.TargetIP).Output(); err == nil {
+				parse(out)
+			}
+		}
+	}
+	delete(set, "lo")
+	out := make([]string, 0, len(set))
+	for d := range set {
+		out = append(out, d)
+	}
+	sort.Strings(out)
+	return out
+}
+
 // Counters implements forwarder.Backend using netlink (no process spawn).
+// Slow-path counters live in the ip table, fast-path ones in the netdev table;
+// a forward has counters in exactly one of them.
 func (b *Backend) Counters() (map[int64]model.Traffic, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -82,6 +167,13 @@ func (b *Backend) Counters() (map[int64]model.Traffic, error) {
 	objs, err := b.conn.GetObjects(b.tbl)
 	if err != nil {
 		return nil, err
+	}
+	if b.fastOn {
+		nobjs, err := b.conn.GetObjects(b.ntbl)
+		if err != nil {
+			return nil, err
+		}
+		objs = append(objs, nobjs...)
 	}
 	out := make(map[int64]model.Traffic, len(objs)/2)
 	for _, o := range objs {
@@ -124,13 +216,18 @@ func (b *Backend) ActiveConnections() (map[int64]int, error) {
 // Healthy implements forwarder.Backend.
 func (b *Backend) Healthy(ctx context.Context) error {
 	b.mu.Lock()
-	conn := b.conn
+	conn, fast := b.conn, b.fastOn
 	b.mu.Unlock()
 	if conn == nil {
 		return fmt.Errorf("not initialised")
 	}
 	if _, err := conn.ListTableOfFamily(TableName, nftables.TableFamilyIPv4); err != nil {
 		return fmt.Errorf("table missing: %w", err)
+	}
+	if fast {
+		if _, err := conn.ListTableOfFamily(TableName, nftables.TableFamilyNetdev); err != nil {
+			return fmt.Errorf("counting table missing: %w", err)
+		}
 	}
 	return hostcompat.Check(ctx, MarkBase, MarkMask)
 }
@@ -142,6 +239,7 @@ func (b *Backend) Teardown(ctx context.Context) error {
 		nft = "nft"
 	}
 	_ = exec.CommandContext(ctx, nft, "delete", "table", "ip", TableName).Run()
+	_ = exec.CommandContext(ctx, nft, "delete", "table", "netdev", TableName).Run()
 	return hostcompat.Remove(ctx, MarkBase, MarkMask)
 }
 
