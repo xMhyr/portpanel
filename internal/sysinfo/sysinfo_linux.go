@@ -67,7 +67,12 @@ func (s *Sampler) cpu() float64 {
 		return 0
 	}
 	var total, idle uint64
-	for i, v := range f[1:] {
+	// user nice system idle iowait irq softirq steal; guest time is already inside user/nice
+	cols := f[1:]
+	if len(cols) > 8 {
+		cols = cols[:8]
+	}
+	for i, v := range cols {
 		n, _ := strconv.ParseUint(v, 10, 64)
 		total += n
 		if i == 3 || i == 4 { // idle + iowait
@@ -89,7 +94,9 @@ func readMem(out *Snapshot) {
 		return
 	}
 	defer f.Close()
-	var avail, swapFree uint64
+	// "Used" is computed the way htop and free(1) do: memory held by programs,
+	// without buffers and reclaimable page cache (shared memory stays counted).
+	var free, buffers, cached, sreclaim, shmem, swapFree uint64
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {
 		k, v, ok := strings.Cut(sc.Text(), ":")
@@ -101,16 +108,28 @@ func readMem(out *Snapshot) {
 		switch k {
 		case "MemTotal":
 			out.MemTotal = n
-		case "MemAvailable":
-			avail = n
+		case "MemFree":
+			free = n
+		case "Buffers":
+			buffers = n
+		case "Cached":
+			cached = n
+		case "SReclaimable":
+			sreclaim = n
+		case "Shmem":
+			shmem = n
 		case "SwapTotal":
 			out.SwapTot = n
 		case "SwapFree":
 			swapFree = n
 		}
 	}
-	if out.MemTotal >= avail {
-		out.MemUsed = out.MemTotal - avail
+	cache := cached + sreclaim
+	if cache >= shmem {
+		cache -= shmem
+	}
+	if busy := free + buffers + cache; out.MemTotal >= busy {
+		out.MemUsed = out.MemTotal - busy
 	}
 	if out.SwapTot >= swapFree {
 		out.SwapUsed = out.SwapTot - swapFree
