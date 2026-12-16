@@ -106,7 +106,11 @@ func (s *Service) Restore(ctx context.Context, b Backup, mode string, keepTraffi
 		// because the old server ran them: skip the listener check.
 		if err := s.validateLocked(&f, accepted, true); err != nil {
 			res.Skipped++
-			res.Problems = append(res.Problems, fmt.Sprintf("%s (%s %d): %v", label(f), f.Protocol, f.ListenPort, err))
+			what := fmt.Sprintf("%s %d", f.Protocol, f.ListenPort)
+			if f.Name != "" { // unnamed rows only have a temporary id, which means nothing to the user
+				what = fmt.Sprintf("%s (%s)", f.Name, what)
+			}
+			res.Problems = append(res.Problems, fmt.Sprintf("%s: %v", what, err))
 			continue
 		}
 		accepted = append(accepted, f)
