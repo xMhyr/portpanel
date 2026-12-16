@@ -1,0 +1,20 @@
+[Unit]
+Description=PortPanel - port forwarding web panel
+Documentation=https://github.com/hmadanigh/portpanel
+Wants=network-online.target
+# Start after other firewall managers so our rules are applied on top of theirs.
+After=network-online.target nftables.service ufw.service firewalld.service docker.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/portpanel/portpanel -data /etc/portpanel run
+Restart=always
+RestartSec=2
+LimitNOFILE=65535
+# Small, predictable footprint on tiny VPSes.
+Environment=GOMEMLIMIT=64MiB
+Environment=GOGC=50
+Nice=-5
+
+[Install]
+WantedBy=multi-user.target

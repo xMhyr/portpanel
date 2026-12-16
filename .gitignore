@@ -1,0 +1,16 @@
+# frontend
+web/node_modules/
+internal/webui/dist/*
+!internal/webui/dist/.keep
+
+# build output
+/build/
+/dist/
+*.exe
+/portpanel
+
+# local data
+*.db
+*.db-wal
+*.db-shm
+.env

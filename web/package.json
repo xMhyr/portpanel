@@ -1,0 +1,19 @@
+{
+  "name": "portpanel-web",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && node -e \"import('node:fs').then(f=>f.writeFileSync('../internal/webui/dist/.keep',''))\""
+  },
+  "dependencies": {
+    "uplot": "^1.6.32",
+    "vazirmatn": "^33.0.3",
+    "vue": "^3.5.47"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.1.1",
+    "vite": "^8.4.4"
+  }
+}
