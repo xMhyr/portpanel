@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # PortPanel installer / updater for Ubuntu (20.04, 22.04, 24.04+).
 #
-#   bash <(curl -Ls https://raw.githubusercontent.com/hmadanigh/portpanel/main/install.sh)
+#   bash <(curl -Ls https://raw.githubusercontent.com/xMhyr/portpanel/main/install.sh)
 #
 # Options:
 #   --version vX.Y.Z   install a specific release (default: latest)
@@ -13,7 +13,7 @@
 #   --update           update an existing installation, keep all data
 set -euo pipefail
 
-REPO="${PORTPANEL_REPO:-hmadanigh/portpanel}"
+REPO="${PORTPANEL_REPO:-xMhyr/portpanel}"
 INSTALL_DIR="/usr/local/portpanel"
 DATA_DIR="/etc/portpanel"
 BIN="$INSTALL_DIR/portpanel"

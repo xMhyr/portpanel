@@ -23,7 +23,7 @@ Forwarding runs in the Linux kernel (nftables DNAT), so it is fast and uses almo
 On an Ubuntu 20.04 / 22.04 / 24.04 server, as root:
 
 ```bash
-bash <(curl -Ls https://raw.githubusercontent.com/hmadanigh/portpanel/main/install.sh)
+bash <(curl -Ls https://raw.githubusercontent.com/xMhyr/portpanel/main/install.sh)
 ```
 
 The installer prints the panel URL, username and password at the end. **Save the password.**
@@ -31,7 +31,7 @@ The installer prints the panel URL, username and password at the end. **Save the
 Options (append after the command): `--port 8080 --path mypanel --user admin --pass 'secret'`, `--version v1.0.0`.
 
 **Server without access to GitHub:** download `portpanel-linux-amd64.tar.gz` (or `arm64`) from the
-[Releases](https://github.com/hmadanigh/portpanel/releases) page on another machine, copy it and `install.sh` to the server, then:
+[Releases](https://github.com/xMhyr/portpanel/releases) page on another machine, copy it and `install.sh` to the server, then:
 
 ```bash
 bash install.sh --local portpanel-linux-amd64.tar.gz

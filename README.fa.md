@@ -27,7 +27,7 @@
 </div>
 
 ```bash
-bash <(curl -Ls https://raw.githubusercontent.com/hmadanigh/portpanel/main/install.sh)
+bash <(curl -Ls https://raw.githubusercontent.com/xMhyr/portpanel/main/install.sh)
 ```
 
 <div dir="rtl">
@@ -37,7 +37,7 @@ bash <(curl -Ls https://raw.githubusercontent.com/hmadanigh/portpanel/main/insta
 گزینه‌ها (بعد از دستور اضافه کنید): `--port 8080 --path mypanel --user admin --pass 'secret'` و `--version v1.0.0`
 
 **سروری که به گیت‌هاب دسترسی ندارد:** فایل `portpanel-linux-amd64.tar.gz` (یا `arm64`) را از صفحهٔ
-[Releases](https://github.com/hmadanigh/portpanel/releases) با یک سیستم دیگر دانلود کنید، آن را همراه `install.sh` به سرور ببرید و اجرا کنید:
+[Releases](https://github.com/xMhyr/portpanel/releases) با یک سیستم دیگر دانلود کنید، آن را همراه `install.sh` به سرور ببرید و اجرا کنید:
 
 </div>
 

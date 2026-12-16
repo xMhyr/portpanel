@@ -1,6 +1,6 @@
 [Unit]
 Description=PortPanel - port forwarding web panel
-Documentation=https://github.com/hmadanigh/portpanel
+Documentation=https://github.com/xMhyr/portpanel
 Wants=network-online.target
 # Start after other firewall managers so our rules are applied on top of theirs.
 After=network-online.target nftables.service ufw.service firewalld.service docker.service
