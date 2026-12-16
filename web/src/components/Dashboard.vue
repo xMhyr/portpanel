@@ -3,100 +3,157 @@ import { computed, ref, onMounted } from 'vue'
 import { t, i18n } from '../i18n.js'
 import { get, post } from '../api.js'
 import { live } from '../live.js'
-import { rate, bytes, duration, date, pct } from '../format.js'
+import { rate, rateParts, bytes, duration, date, pct } from '../format.js'
 import { confirmBox, toast, toastErr } from '../ui.js'
 import LiveChart from './LiveChart.vue'
+import Route from './Route.vue'
 
-defineProps({ info: Object })
+const props = defineProps({ info: Object })
 const fwds = ref([])
 onMounted(async () => { try { fwds.value = await get('forwards') } catch {} })
 
 const s = computed(() => live.value?.sys || null)
 const net = computed(() => live.value?.net || [0, 0, 0, 0])
 const fwt = computed(() => live.value?.fw_total || [0, 0, 0, 0])
-const activeCount = computed(() => fwds.value.filter((f) => f.enabled).length)
+const upNow = computed(() => rateParts(net.value[0]))
+const downNow = computed(() => rateParts(net.value[1]))
 
-const level = (p) => (p >= 90 ? 'crit' : p >= 70 ? 'hot' : '')
+const meters = computed(() => {
+  const x = s.value
+  if (!x) return []
+  const m = [
+    { name: t('dash.cpu'), p: x.cpu, detail: props.info ? t('dash.cores', { n: props.info.host.cores }) : '' },
+    { name: t('dash.ram'), p: pct(x.mem_used, x.mem_total), detail: `${bytes(x.mem_used)} / ${bytes(x.mem_total)}` },
+    { name: t('dash.disk'), p: pct(x.disk_used, x.disk_total), detail: `${bytes(x.disk_used)} / ${bytes(x.disk_total)}` },
+  ]
+  if (x.swap_total) m.push({ name: t('dash.swap'), p: pct(x.swap_used, x.swap_total), detail: `${bytes(x.swap_used)} / ${bytes(x.swap_total)}` })
+  return m
+})
+const level = (p) => (p >= 90 ? 'crit' : p >= 75 ? 'warn' : '')
+
+// forwards ranked by what is passing right now
+const busiest = computed(() => {
+  const fw = live.value?.fw || {}
+  return fwds.value
+    .filter((f) => f.enabled)
+    .map((f) => ({ f, v: fw[f.id] || [0, 0, 0, 0] }))
+    .filter((x) => x.v[0] + x.v[1] > 0)
+    .sort((a, b) => b.v[0] + b.v[1] - (a.v[0] + a.v[1]))
+    .slice(0, 5)
+})
 
 async function resetServer() {
-  if (!(await confirmBox(t('dash.resetServer') + '?', true))) return
-  try { await post('traffic/reset-server'); toast(t('set.saved')) } catch (e) { toastErr(e) }
+  if (!(await confirmBox(t('dash.resetServerQ'), { danger: true, action: t('common.reset') }))) return
+  try { await post('traffic/reset-server'); toast(t('dash.resetDone')) } catch (e) { toastErr(e) }
 }
 async function resetForwards() {
-  if (!(await confirmBox(t('dash.resetForwards') + '?', true))) return
-  try { await post('traffic/reset-forwards'); toast(t('set.saved')) } catch (e) { toastErr(e) }
+  if (!(await confirmBox(t('dash.resetForwardsQ'), { danger: true, action: t('common.reset') }))) return
+  try { await post('traffic/reset-forwards'); toast(t('dash.resetDone')) } catch (e) { toastErr(e) }
 }
 </script>
 
 <template>
-  <div class="grid g4" style="margin-bottom: 1rem">
-    <div class="card stat">
-      <div class="label">{{ t('dash.cpu') }}</div>
-      <div class="value num">{{ s ? s.cpu.toFixed(1) : '–' }}%</div>
-      <div class="sub">{{ info?.host?.cores }} cores · <span class="num">{{ t('dash.load') }} {{ s ? s.load.map((x) => x.toFixed(2)).join(' ') : '' }}</span></div>
-      <div class="bar" :class="level(s?.cpu || 0)"><span :style="{ width: (s?.cpu || 0) + '%' }"></span></div>
-    </div>
-    <div class="card stat">
-      <div class="label">{{ t('dash.ram') }}</div>
-      <div class="value num">{{ s ? pct(s.mem_used, s.mem_total).toFixed(0) : '–' }}%</div>
-      <div class="sub num">{{ s ? bytes(s.mem_used) + ' / ' + bytes(s.mem_total) : '' }}</div>
-      <div class="bar" :class="level(pct(s?.mem_used, s?.mem_total))"><span :style="{ width: pct(s?.mem_used, s?.mem_total) + '%' }"></span></div>
-    </div>
-    <div class="card stat">
-      <div class="label">{{ t('dash.disk') }}</div>
-      <div class="value num">{{ s ? pct(s.disk_used, s.disk_total).toFixed(0) : '–' }}%</div>
-      <div class="sub num">{{ s ? bytes(s.disk_used) + ' / ' + bytes(s.disk_total) : '' }}</div>
-      <div class="bar" :class="level(pct(s?.disk_used, s?.disk_total))"><span :style="{ width: pct(s?.disk_used, s?.disk_total) + '%' }"></span></div>
-    </div>
-    <div class="card stat">
-      <div class="label">{{ t('dash.uptime') }}</div>
-      <div class="value">{{ s ? duration(s.uptime, i18n.lang) : '–' }}</div>
-      <div class="sub">
-        {{ t('dash.conns') }}: <span class="num">TCP {{ s?.tcp ?? '–' }} · UDP {{ s?.udp ?? '–' }}</span>
+  <div class="stack">
+    <section class="panel">
+      <div class="panel-head">
+        <h2>{{ t('dash.throughput') }}</h2>
+        <span class="muted small">{{ t('dash.window') }}</span>
       </div>
-      <div class="sub" v-if="s?.swap_total">{{ t('dash.swap') }}: <span class="num">{{ bytes(s.swap_used) }} / {{ bytes(s.swap_total) }}</span></div>
-    </div>
-  </div>
+      <div class="panel-body">
+        <div class="readouts">
+          <div class="readout">
+            <div class="label"><i class="key up"></i>{{ t('common.upload') }}</div>
+            <div class="value num">{{ upNow[0] }}<small>{{ upNow[1] }}</small></div>
+          </div>
+          <div class="readout">
+            <div class="label"><i class="key down"></i>{{ t('common.download') }}</div>
+            <div class="value num">{{ downNow[0] }}<small>{{ downNow[1] }}</small></div>
+          </div>
+        </div>
+        <LiveChart />
+      </div>
+    </section>
 
-  <div class="card" style="margin-bottom: 1rem">
-    <div class="card-head">
-      <h2>{{ t('dash.netLive') }}</h2>
-      <div class="updown">
-        <span class="u num">↑ {{ rate(net[0]) }}</span>
-        <span class="d num">↓ {{ rate(net[1]) }}</span>
-      </div>
-    </div>
-    <LiveChart />
-  </div>
+    <div class="split">
+      <section class="panel">
+        <div class="panel-head">
+          <h2>{{ t('dash.host') }}</h2>
+          <span class="muted small" v-if="info">{{ info.host.hostname }}</span>
+        </div>
+        <div class="panel-body">
+          <div class="meters">
+            <div v-for="m in meters" :key="m.name" class="meter">
+              <span class="name">{{ m.name }}</span>
+              <div class="track" :class="level(m.p)" role="meter" :aria-label="m.name" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.round(m.p)">
+                <b :style="{ width: m.p + '%' }"></b>
+              </div>
+              <span class="val"><strong class="num">{{ m.p.toFixed(0) }}%</strong>{{ m.detail }}</span>
+            </div>
+            <div v-if="!meters.length" class="muted">{{ t('common.loading') }}</div>
+          </div>
+          <dl class="facts">
+            <div><dt>{{ t('dash.uptime') }}</dt><dd>{{ s ? duration(s.uptime, i18n.lang) : '—' }}</dd></div>
+            <div><dt>{{ t('dash.load') }}</dt><dd class="num tab">{{ s ? s.load.map((x) => x.toFixed(2)).join('  ') : '—' }}</dd></div>
+            <div><dt>{{ t('dash.conns') }}</dt><dd class="num">{{ s ? `TCP ${s.tcp}, UDP ${s.udp}` : '—' }}</dd></div>
+          </dl>
+        </div>
+      </section>
 
-  <div class="grid g2">
-    <div class="card">
-      <div class="card-head">
-        <h2>{{ t('dash.serverTotal') }}</h2>
-        <button class="ghost small" @click="resetServer">{{ t('common.reset') }}</button>
-      </div>
-      <div class="updown">
-        <div><div class="muted small">{{ t('common.upload') }}</div><div class="big u num">{{ bytes(net[2]) }}</div></div>
-        <div><div class="muted small">{{ t('common.download') }}</div><div class="big d num">{{ bytes(net[3]) }}</div></div>
-        <div><div class="muted small">{{ t('common.total') }}</div><div class="big num">{{ bytes(net[2] + net[3]) }}</div></div>
-      </div>
-      <div class="muted small" style="margin-top: 0.5rem" v-if="live?.net_from">{{ t('common.since') }} {{ date(live.net_from, i18n.lang) }}</div>
+      <section class="panel">
+        <div class="panel-head"><h2>{{ t('dash.ledger') }}</h2></div>
+        <div class="panel-body">
+          <table class="ledger tab">
+            <thead>
+              <tr>
+                <th></th>
+                <th><span class="th-key"><i class="key up"></i>{{ t('common.upload') }}</span></th>
+                <th><span class="th-key"><i class="key down"></i>{{ t('common.download') }}</span></th>
+                <th class="hide-sm">{{ t('common.total') }}</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>{{ t('dash.server') }}
+                  <span class="since" v-if="live?.net_from">{{ t('common.since', { date: date(live.net_from, i18n.lang) }) }}</span>
+                </td>
+                <td class="num">{{ bytes(net[2]) }}</td>
+                <td class="num">{{ bytes(net[3]) }}</td>
+                <td class="num hide-sm">{{ bytes(net[2] + net[3]) }}</td>
+                <td class="act"><button class="quiet small" @click="resetServer">{{ t('common.reset') }}</button></td>
+              </tr>
+              <tr>
+                <td>{{ t('dash.forwards') }}</td>
+                <td class="num">{{ bytes(fwt[2]) }}</td>
+                <td class="num">{{ bytes(fwt[3]) }}</td>
+                <td class="num hide-sm">{{ bytes(fwt[2] + fwt[3]) }}</td>
+                <td class="act"><button class="quiet small" @click="resetForwards">{{ t('common.reset') }}</button></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
     </div>
-    <div class="card">
-      <div class="card-head">
-        <h2>{{ t('dash.fwTotal') }}</h2>
-        <button class="ghost small" @click="resetForwards">{{ t('common.reset') }}</button>
-      </div>
-      <div class="updown">
-        <div><div class="muted small">{{ t('common.upload') }}</div><div class="big u num">{{ bytes(fwt[2]) }}</div><div class="small num u">{{ rate(fwt[0]) }}</div></div>
-        <div><div class="muted small">{{ t('common.download') }}</div><div class="big d num">{{ bytes(fwt[3]) }}</div><div class="small num d">{{ rate(fwt[1]) }}</div></div>
-        <div><div class="muted small">{{ t('dash.fwCount') }}</div><div class="big num">{{ activeCount }} / {{ fwds.length }}</div><div class="small muted">{{ t('dash.active') }}</div></div>
-      </div>
-    </div>
-  </div>
 
-  <p class="muted small" style="margin-top: 1rem" v-if="info">
-    {{ t('dash.host') }}: {{ info.host.hostname }} · {{ info.host.os }} · <span class="num">{{ info.host.kernel }}</span> · {{ info.host.arch }}
-    · PortPanel <span class="num">{{ info.version }}</span>
-  </p>
+    <section class="panel">
+      <div class="panel-head">
+        <h2>{{ t('dash.busiest') }}</h2>
+        <a href="#/forwards" class="muted small">{{ t('dash.seeAll') }}</a>
+      </div>
+      <div class="panel-body">
+        <div v-if="!busiest.length" class="muted">{{ t('dash.busyEmpty') }}</div>
+        <div v-else class="busy">
+          <div v-for="{ f, v } in busiest" :key="f.id" class="busy-row">
+            <Route :port="f.listen_port" :protocol="f.protocol" :ip="f.target_ip" :target-port="f.target_port" flowing />
+            <span class="pair num tab"><span><i class="key up"></i>{{ rate(v[0]) }}</span></span>
+            <span class="pair num tab"><span><i class="key down"></i>{{ rate(v[1]) }}</span></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <p v-if="info" class="muted small">
+      {{ info.host.os }}<span class="num" v-if="info.host.kernel"> ({{ info.host.kernel }})</span>. {{ t('dash.version') }} <span class="num">{{ info.version }}</span>
+    </p>
+  </div>
 </template>

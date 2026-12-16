@@ -10,14 +10,14 @@ export function toast(msg, kind = 'info') {
   setTimeout(() => {
     const i = toasts.findIndex((x) => x.id === id)
     if (i >= 0) toasts.splice(i, 1)
-  }, kind === 'error' ? 6000 : 3000)
+  }, kind === 'error' ? 6000 : 2600)
 }
 export const toastErr = (e) => toast(errText(e), 'error')
 
-// Promise-based confirm dialog
-export const dialog = reactive({ open: false, text: '', danger: false, resolve: null })
-export function confirmBox(text, danger = false) {
-  return new Promise((resolve) => Object.assign(dialog, { open: true, text, danger, resolve }))
+// Promise-based confirm dialog. `action` names the button after what it does.
+export const dialog = reactive({ open: false, text: '', danger: false, action: '', resolve: null })
+export function confirmBox(text, { danger = false, action = '' } = {}) {
+  return new Promise((resolve) => Object.assign(dialog, { open: true, text, danger, action, resolve }))
 }
 export function closeDialog(v) {
   dialog.open = false

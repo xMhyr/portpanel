@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { t, i18n, setLang, errText } from '../i18n.js'
 import { post } from '../api.js'
+import Wordmark from './Wordmark.vue'
 
 const emit = defineEmits(['done'])
 const username = ref('')
@@ -25,20 +26,20 @@ async function submit() {
 
 <template>
   <div class="login-wrap">
-    <form class="card login" @submit.prevent="submit">
-      <div class="brand"><span class="logo">⇄</span>{{ t('app') }}</div>
-      <p v-if="error" class="form-error">{{ error }}</p>
+    <form class="panel login" @submit.prevent="submit">
+      <Wordmark />
+      <p>{{ t('login.intro') }}</p>
+      <p v-if="error" class="form-error" role="alert">{{ error }}</p>
       <label class="field"><span>{{ t('login.user') }}</span>
-        <input v-model="username" class="ltr" autocomplete="username" autofocus required />
+        <input v-model="username" class="ltr" autocomplete="username" autocapitalize="off" spellcheck="false" autofocus required />
       </label>
       <label class="field"><span>{{ t('login.pass') }}</span>
         <input v-model="password" class="ltr" type="password" autocomplete="current-password" required />
       </label>
       <div class="row">
-        <button class="primary" :disabled="busy" type="submit">{{ t('login.submit') }}</button>
-        <span class="spacer"></span>
-        <button type="button" class="ghost" @click="setLang(i18n.lang === 'fa' ? 'en' : 'fa')">
-          {{ i18n.lang === 'fa' ? 'English' : 'فارسی' }}
+        <button class="ink" :disabled="busy" type="submit">{{ t('login.submit') }}</button>
+        <button type="button" class="quiet" @click="setLang(i18n.lang === 'fa' ? 'en' : 'fa')" :lang="i18n.lang === 'fa' ? 'en' : 'fa'">
+          {{ t('bar.lang') }}
         </button>
       </div>
     </form>

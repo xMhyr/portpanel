@@ -8,8 +8,8 @@
     "build": "vite build && node -e \"import('node:fs').then(f=>f.writeFileSync('../internal/webui/dist/.keep',''))\""
   },
   "dependencies": {
+    "@fontsource-variable/estedad": "^5.3.1",
     "uplot": "^1.6.32",
-    "vazirmatn": "^33.0.3",
     "vue": "^3.5.47"
   },
   "devDependencies": {

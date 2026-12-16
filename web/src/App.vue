@@ -5,6 +5,8 @@ import { get, post, setUnauthorizedHandler } from './api.js'
 import { startLive, stopLive, conn } from './live.js'
 import { toasts, dialog, closeDialog } from './ui.js'
 import { prefs } from './format.js'
+import Icon from './components/Icon.vue'
+import Wordmark from './components/Wordmark.vue'
 import Login from './components/Login.vue'
 import Dashboard from './components/Dashboard.vue'
 import Forwards from './components/Forwards.vue'
@@ -20,7 +22,7 @@ const page = computed(() => pages[route.value] || Dashboard)
 function onHash() { route.value = location.hash.slice(2) || 'dashboard' }
 
 async function loadInfo() {
-  try { info.value = await get('info') } catch { /* handled by 401 hook */ }
+  try { info.value = await get('info') } catch { /* 401 handled globally */ }
 }
 
 async function enter() {
@@ -37,9 +39,12 @@ async function logout() {
 
 setUnauthorizedHandler(() => { stopLive(); state.value = 'login' })
 
+function onKey(e) { if (e.key === 'Escape' && dialog.open) closeDialog(false) }
+
 let infoTimer
 onMounted(async () => {
   window.addEventListener('hashchange', onHash)
+  window.addEventListener('keydown', onKey)
   try {
     const s = await get('session')
     if (s.authenticated) await enter()
@@ -49,7 +54,11 @@ onMounted(async () => {
   }
   infoTimer = setInterval(() => state.value === 'app' && loadInfo(), 30000)
 })
-onBeforeUnmount(() => { window.removeEventListener('hashchange', onHash); clearInterval(infoTimer) })
+onBeforeUnmount(() => {
+  window.removeEventListener('hashchange', onHash)
+  window.removeEventListener('keydown', onKey)
+  clearInterval(infoTimer)
+})
 </script>
 
 <template>
@@ -57,38 +66,50 @@ onBeforeUnmount(() => { window.removeEventListener('hashchange', onHash); clearI
   <Login v-else-if="state === 'login'" @done="enter" />
   <template v-else>
     <header class="topbar">
-      <div class="brand"><span class="logo">⇄</span>{{ t('app') }}</div>
+      <Wordmark />
       <nav class="nav">
-        <a v-for="(_, k) in pages" :key="k" :href="'#/' + k" :class="{ active: route === k }">{{ t('nav.' + k) }}</a>
+        <a v-for="(_, k) in pages" :key="k" :href="'#/' + k" :class="{ active: route === k }"
+          :aria-current="route === k ? 'page' : undefined">{{ t('nav.' + k) }}</a>
       </nav>
-      <div class="top-actions">
-        <span class="dot" :class="conn.connected ? 'ok' : 'bad'" :title="t('common.live')"></span>
-        <button class="ghost" @click="setLang(i18n.lang === 'fa' ? 'en' : 'fa')">{{ i18n.lang === 'fa' ? 'EN' : 'فا' }}</button>
-        <button class="ghost icon" @click="prefs.theme = prefs.theme === 'dark' ? 'light' : 'dark'" :title="t('set.theme')">
-          {{ prefs.theme === 'dark' ? '☀' : '☾' }}
+      <div class="bar-tools">
+        <div class="live-state" :class="{ ok: conn.connected }" role="status">
+          <i></i><span>{{ conn.connected ? t('bar.live') : t('bar.offline') }}</span>
+        </div>
+        <button class="quiet" @click="setLang(i18n.lang === 'fa' ? 'en' : 'fa')" :lang="i18n.lang === 'fa' ? 'en' : 'fa'">
+          {{ t('bar.lang') }}
         </button>
-        <button class="ghost" @click="logout">{{ t('logout') }}</button>
+        <button class="quiet icon" @click="prefs.theme = prefs.theme === 'dark' ? 'light' : 'dark'"
+          :aria-label="prefs.theme === 'dark' ? t('bar.toLight') : t('bar.toDark')"
+          :title="prefs.theme === 'dark' ? t('bar.toLight') : t('bar.toDark')">
+          <Icon :name="prefs.theme === 'dark' ? 'sun' : 'moon'" :size="17" />
+        </button>
+        <button class="quiet icon" @click="logout" :aria-label="t('bar.logout')" :title="t('bar.logout')">
+          <Icon name="logout" :size="17" />
+        </button>
       </div>
     </header>
     <main>
-      <div v-if="info && !info.engine.ready" class="alert error">
-        <b>{{ t('err.engine') }}:</b> <code>{{ info.engine.error }}</code>
+      <div v-if="info && !info.engine.ready" class="alert error" role="alert">
+        <Icon name="alert" :size="18" />
+        <div><strong>{{ t('err.engine') }}</strong><br /><code class="ltr">{{ info.engine.error }}</code></div>
       </div>
-      <component :is="page" :info="info" @refresh-info="loadInfo" />
+      <component :is="page" :info="info" />
     </main>
   </template>
 
-  <div v-if="dialog.open" class="overlay" @click.self="closeDialog(false)">
-    <div class="modal" role="dialog">
-      <div class="body">{{ dialog.text }}</div>
+  <div v-if="dialog.open" class="scrim" @click.self="closeDialog(false)">
+    <div class="dialog" role="alertdialog" aria-modal="true" aria-describedby="dlg-msg">
+      <div class="body"><p id="dlg-msg" class="msg">{{ dialog.text }}</p></div>
       <footer>
         <button @click="closeDialog(false)">{{ t('common.cancel') }}</button>
-        <button :class="dialog.danger ? 'danger solid' : 'primary'" @click="closeDialog(true)">{{ t('common.confirm') }}</button>
+        <button :class="dialog.danger ? 'danger-fill' : 'ink'" @click="closeDialog(true)" autofocus>
+          {{ dialog.action || t('common.confirm') }}
+        </button>
       </footer>
     </div>
   </div>
 
-  <div class="toasts">
+  <div class="toasts" aria-live="polite">
     <div v-for="x in toasts" :key="x.id" class="toast" :class="x.kind">{{ x.msg }}</div>
   </div>
 </template>

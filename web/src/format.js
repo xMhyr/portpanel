@@ -36,6 +36,13 @@ export function rate(bps) {
   }
 }
 
+/** rate split into number and unit, for large readouts */
+export function rateParts(bps) {
+  const s = rate(bps)
+  const i = s.lastIndexOf(' ')
+  return [s.slice(0, i), s.slice(i + 1)]
+}
+
 /** total bytes -> string */
 export function bytes(n) {
   n = n || 0
