@@ -86,13 +86,11 @@ fi
 # ---------- kernel settings ----------
 step "Tuning kernel networking"
 modprobe nf_conntrack 2>/dev/null || true
-mem_kb=$(awk '/MemTotal/ {print $2}' /proc/meminfo)
-if [ "$mem_kb" -ge 1900000 ]; then ct_max=524288; elif [ "$mem_kb" -ge 900000 ]; then ct_max=262144; else ct_max=131072; fi
+# The connection table (limit, idle timeout) is set by the panel on every
+# start, from Settings > Connections; only forwarding is enabled here.
 cat > /etc/sysctl.d/99-portpanel.conf <<EOF
 # Managed by PortPanel
 net.ipv4.ip_forward = 1
-net.netfilter.nf_conntrack_max = $ct_max
-net.netfilter.nf_conntrack_tcp_timeout_established = 7200
 EOF
 sysctl -q -p /etc/sysctl.d/99-portpanel.conf >/dev/null 2>&1 || sysctl -q -w net.ipv4.ip_forward=1 >/dev/null
 
