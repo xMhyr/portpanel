@@ -221,14 +221,14 @@ input[type='file'] { height: auto; padding: 8px; }
 
 /* ---------- meters ---------- */
 .meters { display: grid; gap: 14px; }
-.meter { display: grid; grid-template-columns: 64px 1fr auto; align-items: center; gap: 12px; }
+.meter { display: grid; grid-template-columns: 84px 1fr auto; align-items: center; gap: 12px; }
 .meter .name { color: var(--ink-2); font-weight: 500; }
 .meter .track { height: 6px; border-radius: 99px; background: var(--rule); overflow: hidden; }
 .meter .track b { display: block; height: 100%; border-radius: 99px; background: var(--ink-2); transition: width 0.5s ease; }
 .meter .track.warn b { background: var(--warn); }
 .meter .track.crit b { background: var(--danger); }
-.meter .val { text-align: end; min-width: 140px; color: var(--muted); font-size: 12.5px; }
-.meter .val strong { color: var(--ink); font-weight: 600; font-size: 14px; margin-inline-end: 6px; }
+.meter .val { display: inline-flex; gap: 6px; align-items: baseline; justify-content: flex-end; min-width: 140px; color: var(--muted); font-size: 12.5px; }
+.meter .val strong { color: var(--ink); font-weight: 600; font-size: 14px; }
 .facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--rule); }
 .facts dt { color: var(--muted); font-size: 12.5px; }
 .facts dd { margin: 2px 0 0; font-weight: 550; }
@@ -317,6 +317,11 @@ table { width: 100%; border-collapse: collapse; }
 .alert svg { flex: none; margin-top: 2px; }
 .alert.error { border-color: color-mix(in srgb, var(--danger) 45%, transparent); background: color-mix(in srgb, var(--danger) 9%, var(--panel)); }
 .alert.error svg { color: var(--danger); }
+.alert.crit { border-color: color-mix(in srgb, var(--danger) 45%, transparent); background: color-mix(in srgb, var(--danger) 9%, var(--panel)); }
+.alert.crit svg { color: var(--danger); }
+.alert.warn { border-color: color-mix(in srgb, var(--warn) 50%, transparent); background: color-mix(in srgb, var(--warn) 10%, var(--panel)); }
+.alert.warn svg { color: var(--warn); }
+.alert + .alert { margin-top: -8px; }
 .alert.info { border-color: var(--rule-strong); background: var(--raise); }
 .alert code { font-size: 12.5px; word-break: break-all; }
 .form-error { color: var(--danger); margin-bottom: 14px; font-weight: 500; }

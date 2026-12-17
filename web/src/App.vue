@@ -2,7 +2,7 @@
 import { ref, onMounted, onBeforeUnmount, computed } from 'vue'
 import { i18n, t, setLang } from './i18n.js'
 import { get, post, setUnauthorizedHandler } from './api.js'
-import { startLive, stopLive, conn } from './live.js'
+import { startLive, stopLive, conn, live } from './live.js'
 import { toasts, dialog, closeDialog } from './ui.js'
 import { prefs } from './format.js'
 import Icon from './components/Icon.vue'
@@ -18,6 +18,9 @@ const info = ref(null)
 const route = ref(location.hash.slice(2) || 'dashboard')
 const pages = { dashboard: Dashboard, forwards: Forwards, backup: Backup, settings: Settings }
 const page = computed(() => pages[route.value] || Dashboard)
+
+// server pressure warnings, most serious first
+const alerts = computed(() => [...(live.value?.sys?.alerts || [])].sort((a, b) => (b.level === 'crit') - (a.level === 'crit')))
 
 function onHash() { route.value = location.hash.slice(2) || 'dashboard' }
 
@@ -92,6 +95,10 @@ onBeforeUnmount(() => {
       <div v-if="info && !info.engine.ready" class="alert error" role="alert">
         <Icon name="alert" :size="18" />
         <div><strong>{{ t('err.engine') }}</strong><br /><code class="ltr">{{ info.engine.error }}</code></div>
+      </div>
+      <div v-for="a in alerts" :key="a.code" class="alert" :class="a.level" role="alert">
+        <Icon name="alert" :size="18" />
+        <div><strong>{{ t('alerts.' + a.code + '.title', { v: Math.round(a.value) }) }}</strong><br />{{ t('alerts.' + a.code + '.hint') }}</div>
       </div>
       <component :is="page" :info="info" />
     </main>

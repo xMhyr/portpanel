@@ -31,11 +31,20 @@ func (s *Sampler) Sample() Snapshot {
 		return Snapshot{}
 	}
 	const gb = 1 << 30
-	return Snapshot{
+	out := Snapshot{
 		CPU: 8 + 30*wave(7000, 0), MemTotal: 2 * gb, MemUsed: uint64(0.55*gb + 0.2*gb*wave(20000, 1)),
 		SwapTot: 1 * gb, SwapUsed: 120 << 20, DiskTot: 40 * gb, DiskUsed: 33 * gb,
 		Load: [3]float64{0.42, 0.31, 0.28}, Uptime: 3*86400 + 7*3600 + 1260, TCP: 214, UDP: 9,
+		Conns: 15550 + int(2000*wave(11000, 0)), ConnsMax: 262144,
 	}
+	out.CPUAvg = 22
+	connDrop, pktDrop := -1.0, -1.0
+	if os.Getenv("PORTPANEL_DEMO_ALERTS") == "1" { // every alert, for UI review
+		out.Conns, out.CPUAvg, out.CPU = 252000, 97, 98
+		connDrop, pktDrop = 40, 130
+	}
+	out.Alerts = alerts(out, connDrop, pktDrop)
+	return out
 }
 
 func (s *Sampler) Net() NetCounters {

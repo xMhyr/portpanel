@@ -6,8 +6,8 @@ const HISTORY = 90 // seconds kept for charts
 // Latest frame from the server (see stats.Frame on the Go side).
 export const live = shallowRef(null)
 export const conn = reactive({ connected: false })
-// Ring of recent network rates for the chart: [times, tx, rx]
-export const history = { t: [], tx: [], rx: [], version: reactive({ n: 0 }) }
+// Ring of recent samples for the charts: times, network rates and CPU %
+export const history = { t: [], tx: [], rx: [], cpu: [], version: reactive({ n: 0 }) }
 
 let es = null
 
@@ -22,8 +22,9 @@ export function startLive() {
     history.t.push(f.t / 1000)
     history.tx.push(f.net[0])
     history.rx.push(f.net[1])
+    history.cpu.push(f.sys ? f.sys.cpu : null)
     if (history.t.length > HISTORY) {
-      history.t.shift(); history.tx.shift(); history.rx.shift()
+      history.t.shift(); history.tx.shift(); history.rx.shift(); history.cpu.shift()
     }
     history.version.n++
   }

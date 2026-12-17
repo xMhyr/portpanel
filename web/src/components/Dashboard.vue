@@ -6,6 +6,7 @@ import { live } from '../live.js'
 import { rate, rateParts, bytes, duration, date, pct } from '../format.js'
 import { confirmBox, toast, toastErr } from '../ui.js'
 import LiveChart from './LiveChart.vue'
+import CpuChart from './CpuChart.vue'
 import Route from './Route.vue'
 
 const props = defineProps({ info: Object })
@@ -23,12 +24,14 @@ const meters = computed(() => {
   if (!x) return []
   const m = [
     { name: t('dash.cpu'), p: x.cpu, detail: props.info ? t('dash.cores', { n: props.info.host.cores }) : '' },
-    { name: t('dash.ram'), p: pct(x.mem_used, x.mem_total), detail: `${bytes(x.mem_used)} / ${bytes(x.mem_total)}` },
-    { name: t('dash.disk'), p: pct(x.disk_used, x.disk_total), detail: `${bytes(x.disk_used)} / ${bytes(x.disk_total)}` },
+    ...(x.conns_max ? [{ name: t('dash.connsShort'), p: pct(x.conns, x.conns_max), ltr: true, detail: `${count(x.conns)} / ${count(x.conns_max)}`, title: t('dash.connsHint') }] : []),
+    { name: t('dash.ram'), p: pct(x.mem_used, x.mem_total), ltr: true, detail: `${bytes(x.mem_used)} / ${bytes(x.mem_total)}` },
+    { name: t('dash.disk'), p: pct(x.disk_used, x.disk_total), ltr: true, detail: `${bytes(x.disk_used)} / ${bytes(x.disk_total)}` },
   ]
-  if (x.swap_total) m.push({ name: t('dash.swap'), p: pct(x.swap_used, x.swap_total), detail: `${bytes(x.swap_used)} / ${bytes(x.swap_total)}` })
+  if (x.swap_total) m.push({ name: t('dash.swap'), p: pct(x.swap_used, x.swap_total), ltr: true, detail: `${bytes(x.swap_used)} / ${bytes(x.swap_total)}` })
   return m
 })
+const count = (n) => n.toLocaleString('en-US')
 const level = (p) => (p >= 90 ? 'crit' : p >= 75 ? 'warn' : '')
 
 // forwards ranked by what is passing right now
@@ -81,20 +84,21 @@ async function resetForwards() {
           <span class="muted small" v-if="info">{{ info.host.hostname }}</span>
         </div>
         <div class="panel-body">
-          <div class="meters">
-            <div v-for="m in meters" :key="m.name" class="meter">
+          <CpuChart />
+          <div class="meters" style="margin-top: 18px">
+            <div v-for="m in meters" :key="m.name" class="meter" :title="m.title">
               <span class="name">{{ m.name }}</span>
               <div class="track" :class="level(m.p)" role="meter" :aria-label="m.name" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.round(m.p)">
                 <b :style="{ width: m.p + '%' }"></b>
               </div>
-              <span class="val"><strong class="num">{{ m.p.toFixed(0) }}%</strong>{{ m.detail }}</span>
+              <span class="val"><strong class="num">{{ m.p.toFixed(0) }}%</strong><bdi :dir="m.ltr ? 'ltr' : null">{{ m.detail }}</bdi></span>
             </div>
             <div v-if="!meters.length" class="muted">{{ t('common.loading') }}</div>
           </div>
           <dl class="facts">
             <div><dt>{{ t('dash.uptime') }}</dt><dd>{{ s ? duration(s.uptime, i18n.lang) : '—' }}</dd></div>
             <div><dt>{{ t('dash.load') }}</dt><dd class="num tab">{{ s ? s.load.map((x) => x.toFixed(2)).join('  ') : '—' }}</dd></div>
-            <div><dt>{{ t('dash.conns') }}</dt><dd class="num">{{ s ? `TCP ${s.tcp}, UDP ${s.udp}` : '—' }}</dd></div>
+            <div><dt>{{ t('dash.cpuAvg') }}</dt><dd class="num">{{ s ? s.cpu_avg.toFixed(0) + '%' : '—' }}</dd></div>
           </dl>
         </div>
       </section>

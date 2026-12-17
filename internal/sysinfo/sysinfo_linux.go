@@ -5,6 +5,7 @@ package sysinfo
 import (
 	"bufio"
 	"bytes"
+	"math"
 	"os"
 	"runtime"
 	"strconv"
@@ -22,6 +23,15 @@ type Sampler struct {
 
 	ifaces   map[string]bool
 	ifacesAt time.Time
+
+	// pressure tracking
+	cpuAvg      float64
+	sampledAt   time.Time
+	connDrops   uint64
+	connDropAt  time.Time
+	pktDrops    uint64
+	pktDropAt   time.Time
+	dropsPrimed bool
 }
 
 // NewSampler returns a sampler.
@@ -53,7 +63,97 @@ func (s *Sampler) Sample() Snapshot {
 		}
 	}
 	out.TCP, out.UDP = sockstat()
+	out.Conns = readInt("/proc/sys/net/netfilter/nf_conntrack_count")
+	out.ConnsMax = readInt("/proc/sys/net/netfilter/nf_conntrack_max")
+
+	// Time-weighted 1-minute CPU average. Samples come every 1-5 seconds,
+	// or after a longer pause when nobody watched; a long gap simply gives
+	// the new sample more weight.
+	now := time.Now()
+	if s.sampledAt.IsZero() {
+		s.cpuAvg = out.CPU
+	} else {
+		k := 1 - math.Exp(-now.Sub(s.sampledAt).Seconds()/60)
+		s.cpuAvg += (out.CPU - s.cpuAvg) * k
+	}
+	s.sampledAt = now
+	out.CPUAvg = s.cpuAvg
+
+	cd, pd := conntrackDrops(), softnetDrops()
+	if s.dropsPrimed {
+		if cd > s.connDrops {
+			s.connDropAt = now
+		}
+		if pd > s.pktDrops {
+			s.pktDropAt = now
+		}
+	}
+	s.connDrops, s.pktDrops, s.dropsPrimed = cd, pd, true
+	ago := func(t time.Time) float64 {
+		if t.IsZero() {
+			return -1
+		}
+		return now.Sub(t).Seconds()
+	}
+	out.Alerts = alerts(out, ago(s.connDropAt), ago(s.pktDropAt))
 	return out
+}
+
+func readInt(p string) int {
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return 0
+	}
+	n, _ := strconv.Atoi(strings.TrimSpace(string(b)))
+	return n
+}
+
+// conntrackDrops sums, over all CPUs, the new connections the kernel refused
+// ("drop") or evicted to make room ("early_drop"); both only happen when the
+// connection table is full.
+func conntrackDrops() uint64 {
+	b, err := os.ReadFile("/proc/net/stat/nf_conntrack")
+	if err != nil {
+		return 0
+	}
+	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
+	if len(lines) < 2 {
+		return 0
+	}
+	var cols []int
+	for i, h := range strings.Fields(lines[0]) {
+		if h == "drop" || h == "early_drop" {
+			cols = append(cols, i)
+		}
+	}
+	var sum uint64
+	for _, l := range lines[1:] {
+		f := strings.Fields(l)
+		for _, c := range cols {
+			if c < len(f) {
+				v, _ := strconv.ParseUint(f[c], 16, 64)
+				sum += v
+			}
+		}
+	}
+	return sum
+}
+
+// softnetDrops sums packets dropped because the per-CPU input queue was full,
+// i.e. the CPU could not process incoming packets fast enough.
+func softnetDrops() uint64 {
+	b, err := os.ReadFile("/proc/net/softnet_stat")
+	if err != nil {
+		return 0
+	}
+	var sum uint64
+	for _, l := range strings.Split(string(b), "\n") {
+		if f := strings.Fields(l); len(f) > 1 {
+			v, _ := strconv.ParseUint(f[1], 16, 64)
+			sum += v
+		}
+	}
+	return sum
 }
 
 func (s *Sampler) cpu() float64 {
