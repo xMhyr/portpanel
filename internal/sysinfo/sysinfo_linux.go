@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"math"
 	"os"
+	"os/exec"
 	"runtime"
 	"strconv"
 	"strings"
@@ -32,10 +33,16 @@ type Sampler struct {
 	pktDrops    uint64
 	pktDropAt   time.Time
 	dropsPrimed bool
+	ctBin       string // conntrack tool, for drop statistics
+	ctStatAt    time.Time
+	ctStatLast  uint64
 }
 
 // NewSampler returns a sampler.
-func NewSampler() *Sampler { return &Sampler{} }
+func NewSampler() *Sampler {
+	p, _ := exec.LookPath("conntrack")
+	return &Sampler{ctBin: p}
+}
 
 // Sample reads current metrics.
 func (s *Sampler) Sample() Snapshot {
@@ -79,7 +86,7 @@ func (s *Sampler) Sample() Snapshot {
 	s.sampledAt = now
 	out.CPUAvg = s.cpuAvg
 
-	cd, pd := conntrackDrops(), softnetDrops()
+	cd, pd := s.conntrackDrops(now), softnetDrops()
 	if s.dropsPrimed {
 		if cd > s.connDrops {
 			s.connDropAt = now
@@ -108,35 +115,66 @@ func readInt(p string) int {
 	return n
 }
 
-// conntrackDrops sums, over all CPUs, the new connections the kernel refused
-// ("drop") or evicted to make room ("early_drop"); both only happen when the
-// connection table is full.
-func conntrackDrops() uint64 {
+// conntrackDrops counts connections lost because the connection table was
+// full, summed over all CPUs: entries evicted to make room ("early_drop") plus
+// refused ones. The kernel's "drop" counter also includes harmless insert
+// clashes (two packets of a new UDP flow racing), counted in "insert_failed",
+// so those are subtracted.
+//
+// The numbers come from /proc/net/stat/nf_conntrack where the kernel has it;
+// Ubuntu kernels leave it out, so otherwise "conntrack -S" (netlink) is used,
+// at most every 10 seconds.
+func (s *Sampler) conntrackDrops(now time.Time) uint64 {
+	if st, ok := procConntrackStats(); ok {
+		return lostConns(st)
+	}
+	if s.ctBin == "" || now.Sub(s.ctStatAt) < 10*time.Second {
+		return s.ctStatLast
+	}
+	s.ctStatAt = now
+	out, err := exec.Command(s.ctBin, "-S").Output()
+	if err != nil {
+		return s.ctStatLast
+	}
+	st := map[string]uint64{}
+	for _, f := range strings.Fields(string(out)) {
+		if k, v, ok := strings.Cut(f, "="); ok {
+			n, _ := strconv.ParseUint(v, 10, 64)
+			st[k] += n
+		}
+	}
+	s.ctStatLast = lostConns(st)
+	return s.ctStatLast
+}
+
+func lostConns(st map[string]uint64) uint64 {
+	n := st["early_drop"]
+	if d, f := st["drop"], st["insert_failed"]; d > f {
+		n += d - f
+	}
+	return n
+}
+
+func procConntrackStats() (map[string]uint64, bool) {
 	b, err := os.ReadFile("/proc/net/stat/nf_conntrack")
 	if err != nil {
-		return 0
+		return nil, false
 	}
 	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
 	if len(lines) < 2 {
-		return 0
+		return nil, false
 	}
-	var cols []int
-	for i, h := range strings.Fields(lines[0]) {
-		if h == "drop" || h == "early_drop" {
-			cols = append(cols, i)
-		}
-	}
-	var sum uint64
+	head := strings.Fields(lines[0])
+	st := map[string]uint64{}
 	for _, l := range lines[1:] {
-		f := strings.Fields(l)
-		for _, c := range cols {
-			if c < len(f) {
-				v, _ := strconv.ParseUint(f[c], 16, 64)
-				sum += v
+		for i, v := range strings.Fields(l) {
+			if i < len(head) {
+				n, _ := strconv.ParseUint(v, 16, 64)
+				st[head[i]] += n
 			}
 		}
 	}
-	return sum
+	return st, true
 }
 
 // softnetDrops sums packets dropped because the per-CPU input queue was full,
