@@ -94,7 +94,8 @@ const unitLabel = (u) => ({ auto_bytes: t('set.autoBytes'), auto_bits: t('set.au
 
 <template>
   <div class="page-head"><h1>{{ t('nav.settings') }}</h1></div>
-  <div class="split-even">
+  <div class="settings-cols">
+    <div class="stack">
     <section class="panel">
       <div class="panel-head"><h2>{{ t('set.display') }}</h2><span class="muted small">{{ t('set.displayHint') }}</span></div>
       <div class="panel-body">
@@ -127,6 +128,36 @@ const unitLabel = (u) => ({ auto_bytes: t('set.autoBytes'), auto_bits: t('set.au
       </div>
     </section>
 
+    <form class="panel" @submit.prevent="savePanel">
+      <div class="panel-head"><h2>{{ t('set.panel') }}</h2></div>
+      <div class="panel-body">
+        <div v-if="moving" class="alert info" role="status">{{ t('set.moving') }}</div>
+        <p v-if="panelErr" class="form-error" role="alert">{{ panelErr }}</p>
+        <div class="fields">
+          <label class="field"><span>{{ t('set.port') }}</span>
+            <input v-model="panel.port" class="ltr" type="number" min="1" max="65535" required />
+          </label>
+          <label class="field"><span>{{ t('set.path') }}</span>
+            <input v-model.trim="panel.base_path" class="ltr" pattern="[A-Za-z0-9_\-]*" maxlength="64" spellcheck="false" />
+          </label>
+        </div>
+        <label class="field"><span>{{ t('set.listen') }}</span>
+          <input v-model.trim="panel.listen" class="ltr" :placeholder="t('set.listenPh')" spellcheck="false" />
+        </label>
+        <div class="fields">
+          <label class="field"><span>{{ t('set.cert') }}</span>
+            <input v-model.trim="panel.tls_cert" class="ltr" placeholder="/root/cert/fullchain.pem" spellcheck="false" />
+          </label>
+          <label class="field"><span>{{ t('set.key') }}</span>
+            <input v-model.trim="panel.tls_key" class="ltr" placeholder="/root/cert/privkey.pem" spellcheck="false" />
+          </label>
+        </div>
+        <p class="muted small" style="margin: -4px 0 16px">{{ t('set.https') }}</p>
+        <button class="ink" type="submit" :disabled="moving">{{ t('set.savePanel') }}</button>
+      </div>
+    </form>
+    </div>
+    <div class="stack">
     <form class="panel" @submit.prevent="saveAccount">
       <div class="panel-head"><h2>{{ t('set.account') }}</h2></div>
       <div class="panel-body">
@@ -144,7 +175,8 @@ const unitLabel = (u) => ({ auto_bytes: t('set.autoBytes'), auto_bits: t('set.au
         <button class="ink" type="submit">{{ t('set.saveAccount') }}</button>
       </div>
     </form>
-
+    </div>
+    <div class="stack">
     <form v-if="connStatus && connStatus.supported" class="panel" @submit.prevent="saveConn">
       <div class="panel-head"><h2>{{ t('set.conns') }}</h2>
         <span class="muted small"><bdi dir="ltr">{{ fmtN(connStatus.count) }} / {{ fmtN(connStatus.max) }}</bdi> {{ t('set.connsNow') }}</span>
@@ -175,34 +207,6 @@ const unitLabel = (u) => ({ auto_bytes: t('set.autoBytes'), auto_bits: t('set.au
         <p class="muted small" style="margin: 10px 0 0">{{ t('set.restartHint') }}</p>
       </div>
     </form>
-
-    <form class="panel" @submit.prevent="savePanel">
-      <div class="panel-head"><h2>{{ t('set.panel') }}</h2></div>
-      <div class="panel-body">
-        <div v-if="moving" class="alert info" role="status">{{ t('set.moving') }}</div>
-        <p v-if="panelErr" class="form-error" role="alert">{{ panelErr }}</p>
-        <div class="fields">
-          <label class="field"><span>{{ t('set.port') }}</span>
-            <input v-model="panel.port" class="ltr" type="number" min="1" max="65535" required />
-          </label>
-          <label class="field"><span>{{ t('set.path') }}</span>
-            <input v-model.trim="panel.base_path" class="ltr" pattern="[A-Za-z0-9_\-]*" maxlength="64" spellcheck="false" />
-          </label>
-        </div>
-        <label class="field"><span>{{ t('set.listen') }}</span>
-          <input v-model.trim="panel.listen" class="ltr" :placeholder="t('set.listenPh')" spellcheck="false" />
-        </label>
-        <div class="fields">
-          <label class="field"><span>{{ t('set.cert') }}</span>
-            <input v-model.trim="panel.tls_cert" class="ltr" placeholder="/root/cert/fullchain.pem" spellcheck="false" />
-          </label>
-          <label class="field"><span>{{ t('set.key') }}</span>
-            <input v-model.trim="panel.tls_key" class="ltr" placeholder="/root/cert/privkey.pem" spellcheck="false" />
-          </label>
-        </div>
-        <p class="muted small" style="margin: -4px 0 16px">{{ t('set.https') }}</p>
-        <button class="ink" type="submit" :disabled="moving">{{ t('set.savePanel') }}</button>
-      </div>
-    </form>
+    </div>
   </div>
 </template>

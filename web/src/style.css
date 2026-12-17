@@ -140,6 +140,9 @@ main { max-width: 1240px; margin: 0 auto; padding: 28px 24px 56px; }
 .panel-body { padding: 16px 20px 20px; }
 .stack { display: grid; gap: 16px; }
 .split { display: grid; gap: 16px; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+/* settings: columns stack on their own, so a tall panel leaves no gap beside it */
+.settings-cols { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); align-items: start; }
+.settings-cols > .stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .split-even { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); align-items: start; }
 
 /* ---------- controls ---------- */
