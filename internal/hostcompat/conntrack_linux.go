@@ -13,47 +13,65 @@ import (
 
 // Every forwarded connection needs a conntrack entry. Kernel defaults are
 // sized for a desktop (often 65536 entries, 5-day idle timeout for TCP); when
-// the table is full, new connections are silently dropped. TuneConntrack
-// raises the limit to fit the machine's RAM (256 entries per MiB, about 8%
-// of RAM if the table were ever full) and shortens the idle timeout of
-// established TCP connections to 6 hours. Values an admin set higher (or a
-// timeout set to anything but the kernel default) are left alone.
+// the table is full, new connections are silently dropped.
+//
+// TuneConntrack applies the admin's policy (Settings > Connections). In
+// automatic mode it only raises the limit to fit the RAM and replaces the
+// 5-day kernel default idle timeout; values set another way are left alone.
+// The panel calls it on every start, so settings survive reboots whatever
+// sysctl files say. Safe to call repeatedly.
 const (
-	defaultTCPEstablished = 432000 // kernel default, 5 days
-	tunedTCPEstablished   = 21600  // 6 hours
+	pMax     = "/proc/sys/net/netfilter/nf_conntrack_max"
+	pCount   = "/proc/sys/net/netfilter/nf_conntrack_count"
+	pBuckets = "/sys/module/nf_conntrack/parameters/hashsize"
+	pIdle    = "/proc/sys/net/netfilter/nf_conntrack_tcp_timeout_established"
 )
 
-// TuneConntrack is safe to call repeatedly.
 func TuneConntrack() {
-	if _, err := os.Stat("/proc/sys/net/netfilter/nf_conntrack_max"); err != nil {
+	if _, err := os.Stat(pMax); err != nil {
 		_ = exec.Command("modprobe", "nf_conntrack").Run()
 	}
-	want := ConntrackTarget(memMiB())
-	if cur := readInt("/proc/sys/net/netfilter/nf_conntrack_max"); cur > 0 && cur < want {
-		if writeInt("/proc/sys/net/netfilter/nf_conntrack_max", want) {
-			log.Printf("conntrack: table limit raised from %d to %d", cur, want)
+	p := currentPolicy()
+	cur := readInt(pMax)
+	want := p.Max
+	if want == 0 {
+		want = ConntrackTarget(memMiB())
+		if cur >= want { // automatic mode never lowers a limit
+			want = cur
 		}
 	}
-	// A hash table about a quarter of the limit keeps lookups short.
-	if cur := readInt("/sys/module/nf_conntrack/parameters/hashsize"); cur > 0 && cur < want/4 {
-		writeInt("/sys/module/nf_conntrack/parameters/hashsize", want/4)
+	if cur > 0 && cur != want && writeInt(pMax, want) {
+		log.Printf("conntrack: table limit %d -> %d", cur, want)
 	}
-	if readInt("/proc/sys/net/netfilter/nf_conntrack_tcp_timeout_established") == defaultTCPEstablished {
-		writeInt("/proc/sys/net/netfilter/nf_conntrack_tcp_timeout_established", tunedTCPEstablished)
+	// A hash table about a quarter of the limit keeps lookups short.
+	// Resizing rehashes the live table once; it does not drop anything.
+	if b := readInt(pBuckets); b > 0 && b != want/4 && (p.Max != 0 || b < want/4) {
+		writeInt(pBuckets, want/4)
+	}
+	idle := readInt(pIdle)
+	switch {
+	case p.IdleTimeout != 0 && idle != p.IdleTimeout:
+		if writeInt(pIdle, p.IdleTimeout) {
+			log.Printf("conntrack: idle timeout %ds -> %ds", idle, p.IdleTimeout)
+		}
+	case p.IdleTimeout == 0 && idle == kernelDefaultTCP:
+		writeInt(pIdle, autoTCPIdle)
 	}
 }
 
-// ConntrackTarget is the table limit for a machine with the given RAM.
-func ConntrackTarget(mib int) int {
-	n := mib * 256
-	if n < 65536 {
-		n = 65536
+// ConntrackNow reads the live state of the connection table.
+func ConntrackNow() ConntrackStatus {
+	ram := memMiB()
+	s := ConntrackStatus{
+		Count: readInt(pCount), Max: readInt(pMax), Buckets: readInt(pBuckets),
+		IdleTimeout: readInt(pIdle), AutoMax: ConntrackTarget(ram), RAMMiB: ram, EntryBytes: conntrackEntryB,
 	}
-	if n > 1048576 {
-		n = 1048576
-	}
-	return n
+	s.Supported = s.Max > 0
+	return s
 }
+
+// MemMiB is the machine's RAM in MiB (0 if unknown).
+func MemMiB() int { return memMiB() }
 
 func memMiB() int {
 	f, err := os.Open("/proc/meminfo")
@@ -81,5 +99,23 @@ func readInt(p string) int {
 }
 
 func writeInt(p string, n int) bool {
-	return os.WriteFile(p, []byte(strconv.Itoa(n)), 0o644) == nil
+	err := os.WriteFile(p, []byte(strconv.Itoa(n)), 0o644)
+	if err != nil {
+		log.Printf("conntrack: write %s: %v", p, err)
+	}
+	return err == nil
+}
+
+const pLoose = "/proc/sys/net/netfilter/nf_conntrack_tcp_loose"
+
+// StrictTCP stops the kernel from tracking TCP connections it sees mid-stream
+// (it normally adopts them, e.g. after a reboot). Call the returned function
+// to put the previous setting back.
+func StrictTCP() (restore func()) {
+	old := readInt(pLoose)
+	if old == 0 {
+		return func() {}
+	}
+	writeInt(pLoose, 0)
+	return func() { writeInt(pLoose, old) }
 }

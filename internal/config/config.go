@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"portpanel/internal/db"
+	"portpanel/internal/hostcompat"
 )
 
 const (
@@ -109,5 +110,24 @@ func Save(ctx context.Context, d *db.DB, p Panel) error {
 	return d.Set(ctx, map[string]string{
 		KeyListen: p.Listen, KeyPort: strconv.Itoa(p.Port), KeyBasePath: p.BasePath,
 		KeyTLSCert: p.TLSCert, KeyTLSKey: p.TLSKey,
+	})
+}
+
+const (
+	KeyConntrackMax  = "conntrack_max"
+	KeyConntrackIdle = "conntrack_idle_timeout"
+)
+
+// LoadConntrack reads the connection-table policy (zero values = automatic).
+func LoadConntrack(ctx context.Context, d *db.DB) hostcompat.ConntrackPolicy {
+	maxN, _ := strconv.Atoi(d.Get(ctx, KeyConntrackMax, "0"))
+	idle, _ := strconv.Atoi(d.Get(ctx, KeyConntrackIdle, "0"))
+	return hostcompat.ConntrackPolicy{Max: maxN, IdleTimeout: idle}
+}
+
+// SaveConntrack stores the connection-table policy.
+func SaveConntrack(ctx context.Context, d *db.DB, p hostcompat.ConntrackPolicy) error {
+	return d.Set(ctx, map[string]string{
+		KeyConntrackMax: strconv.Itoa(p.Max), KeyConntrackIdle: strconv.Itoa(p.IdleTimeout),
 	})
 }

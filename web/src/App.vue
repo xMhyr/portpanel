@@ -22,6 +22,10 @@ const page = computed(() => pages[route.value] || Dashboard)
 // server pressure warnings, most serious first
 const alerts = computed(() => [...(live.value?.sys?.alerts || [])].sort((a, b) => (b.level === 'crit') - (a.level === 'crit')))
 
+// theme button cycles dark -> deep dark -> light
+const themes = ['dark', 'black', 'light']
+function nextTheme() { prefs.theme = themes[(themes.indexOf(prefs.theme) + 1) % themes.length] }
+
 function onHash() { route.value = location.hash.slice(2) || 'dashboard' }
 
 async function loadInfo() {
@@ -81,10 +85,9 @@ onBeforeUnmount(() => {
         <button class="quiet" @click="setLang(i18n.lang === 'fa' ? 'en' : 'fa')" :lang="i18n.lang === 'fa' ? 'en' : 'fa'">
           {{ t('bar.lang') }}
         </button>
-        <button class="quiet icon" @click="prefs.theme = prefs.theme === 'dark' ? 'light' : 'dark'"
-          :aria-label="prefs.theme === 'dark' ? t('bar.toLight') : t('bar.toDark')"
-          :title="prefs.theme === 'dark' ? t('bar.toLight') : t('bar.toDark')">
-          <Icon :name="prefs.theme === 'dark' ? 'sun' : 'moon'" :size="17" />
+        <button class="quiet icon" @click="nextTheme" :aria-label="t('bar.theme', { name: t('set.' + prefs.theme) })"
+          :title="t('bar.theme', { name: t('set.' + prefs.theme) })">
+          <Icon :name="{ light: 'sun', dark: 'moon', black: 'contrast' }[prefs.theme]" :size="17" />
         </button>
         <button class="quiet icon" @click="logout" :aria-label="t('bar.logout')" :title="t('bar.logout')">
           <Icon name="logout" :size="17" />

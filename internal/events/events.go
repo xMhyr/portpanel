@@ -13,17 +13,18 @@ import (
 type Type string
 
 const (
-	ForwardCreated  Type = "forward.created"
-	ForwardUpdated  Type = "forward.updated"
-	ForwardDeleted  Type = "forward.deleted"
-	ForwardEnabled  Type = "forward.enabled"
-	ForwardDisabled Type = "forward.disabled"
-	TrafficReset    Type = "traffic.reset"
-	BackupRestored  Type = "backup.restored"
-	LoginSuccess    Type = "auth.login"
-	LoginFailed     Type = "auth.failed"
-	EngineRepaired  Type = "engine.repaired"
-	EngineError     Type = "engine.error"
+	ForwardCreated      Type = "forward.created"
+	ForwardUpdated      Type = "forward.updated"
+	ForwardDeleted      Type = "forward.deleted"
+	ForwardEnabled      Type = "forward.enabled"
+	ForwardDisabled     Type = "forward.disabled"
+	TrafficReset        Type = "traffic.reset"
+	BackupRestored      Type = "backup.restored"
+	LoginSuccess        Type = "auth.login"
+	LoginFailed         Type = "auth.failed"
+	EngineRepaired      Type = "engine.repaired"
+	EngineError         Type = "engine.error"
+	ForwardingRestarted Type = "forwarding.restarted"
 )
 
 // Event is something that happened.

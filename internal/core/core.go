@@ -14,6 +14,7 @@ import (
 	"portpanel/internal/db"
 	"portpanel/internal/events"
 	"portpanel/internal/forwarder"
+	"portpanel/internal/hostcompat"
 	"portpanel/internal/model"
 	"portpanel/internal/stats"
 	"portpanel/internal/sysinfo"
@@ -341,3 +342,35 @@ func (s *Service) ResetServerTraffic(ctx context.Context) error {
 
 // IsNotFound reports a missing forward.
 func IsNotFound(err error) bool { return errors.Is(err, db.ErrNotFound) }
+
+// RestartForwarding cuts every forwarded connection and reloads the rules,
+// like restarting the forwarding service; clients reconnect at once.
+// Returns how many tracked connections were removed.
+func (s *Service) RestartForwarding(ctx context.Context) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	all, err := s.db.ListForwards(ctx)
+	if err != nil {
+		return 0, err
+	}
+	before := hostcompat.ConntrackNow().Count
+	// While strict, packets of a forgotten connection are not picked up again
+	// mid-stream: the client gets a reset and opens a new connection.
+	restore := hostcompat.StrictTCP()
+	for _, f := range all {
+		if f.Enabled {
+			_ = s.mgr.DropConnections(ctx, f)
+		}
+	}
+	err = s.applyLocked(ctx, all)
+	go func() { time.Sleep(8 * time.Second); restore() }()
+	if err != nil {
+		return 0, fmt.Errorf("apply: %w", err)
+	}
+	n := before - hostcompat.ConntrackNow().Count
+	if n < 0 {
+		n = 0
+	}
+	s.bus.Publish(events.Event{Type: events.ForwardingRestarted, Message: fmt.Sprintf("%d connections cut", n)})
+	return n, nil
+}

@@ -64,6 +64,9 @@ func (s *Server) Handler() http.Handler {
 	a("GET /api/settings/panel", s.getPanel)
 	a("PUT /api/settings/panel", s.putPanel)
 	a("PUT /api/settings/account", s.putAccount)
+	a("GET /api/settings/connections", s.getConnections)
+	a("PUT /api/settings/connections", s.putConnections)
+	a("POST /api/connections/restart", s.restartForwarding)
 
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "not_found", "not found")

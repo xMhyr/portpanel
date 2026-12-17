@@ -25,6 +25,7 @@ import (
 	"portpanel/internal/events"
 	"portpanel/internal/forwarder"
 	"portpanel/internal/forwarder/nft"
+	"portpanel/internal/hostcompat"
 	"portpanel/internal/stats"
 	"portpanel/internal/sysinfo"
 	"portpanel/internal/webui"
@@ -115,6 +116,8 @@ func run(dataDir, dbPath string) error {
 		return errors.New("panel is not initialised; run: portpanel init")
 	}
 	panel := config.Load(ctx, d)
+	// applied by the engine on start (hostcompat.Ensure) and on every repair
+	hostcompat.SetConntrackPolicy(config.LoadConntrack(ctx, d))
 	a, err := auth.New(ctx, d)
 	if err != nil {
 		return err

@@ -13,6 +13,7 @@ import (
 	"portpanel/internal/auth"
 	"portpanel/internal/config"
 	"portpanel/internal/core"
+	"portpanel/internal/hostcompat"
 	"portpanel/internal/model"
 )
 
@@ -242,6 +243,44 @@ func (s *Server) restoreBackup(w http.ResponseWriter, r *http.Request) {
 }
 
 // ---- settings ----
+
+func (s *Server) restartForwarding(w http.ResponseWriter, r *http.Request) {
+	n, err := s.Core.RestartForwarding(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	s.DB.Audit(r.Context(), clientIP(r), "restart_forwarding", fmt.Sprintf("cut=%d", n))
+	writeJSON(w, http.StatusOK, map[string]any{"cut": n, "status": hostcompat.ConntrackNow()})
+}
+
+// connections: the kernel's connection table (limit and idle timeout).
+func (s *Server) getConnections(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{
+		"policy": config.LoadConntrack(r.Context(), s.DB), "status": hostcompat.ConntrackNow(),
+	})
+}
+
+func (s *Server) putConnections(w http.ResponseWriter, r *http.Request) {
+	var p hostcompat.ConntrackPolicy
+	if err := readJSON(r, &p, 1<<10); err != nil {
+		s.fail(w, err)
+		return
+	}
+	if err := p.Validate(hostcompat.MemMiB()); err != nil {
+		writeErr(w, http.StatusBadRequest, "bad_settings", err.Error())
+		return
+	}
+	if err := config.SaveConntrack(r.Context(), s.DB, p); err != nil {
+		s.fail(w, err)
+		return
+	}
+	// applied right away; nothing restarts and no connection is dropped
+	hostcompat.SetConntrackPolicy(p)
+	hostcompat.TuneConntrack()
+	s.DB.Audit(r.Context(), clientIP(r), "settings_connections", fmt.Sprintf("max=%d idle=%d", p.Max, p.IdleTimeout))
+	writeJSON(w, http.StatusOK, map[string]any{"policy": p, "status": hostcompat.ConntrackNow()})
+}
 
 func (s *Server) getPanel(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"panel": s.Panel, "user": s.Auth.User()})
