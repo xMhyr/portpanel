@@ -34,7 +34,7 @@ type Alert struct {
 // Alert codes and thresholds.
 const (
 	AlertConnTable = "conntrack_full" // connection table filling up (% used)
-	AlertConnDrop  = "conntrack_drop" // kernel dropped new connections recently
+	AlertConnDrop  = "conntrack_drop" // table was full and new connections were lost
 	AlertPktDrop   = "packet_drop"    // kernel dropped packets, CPU could not keep up
 	AlertCPU       = "cpu_high"       // 1-minute CPU average (%)
 	AlertMem       = "mem_high"       // memory used (%)
@@ -43,6 +43,14 @@ const (
 
 // DropMemory is how long a drop alert stays visible after the last drop.
 const DropMemory = 5 * 60 // seconds
+
+// TableFullDrop reports whether the kernel's lost-connection counter grew
+// because the table was full. The counter also moves now and then for other
+// reasons (a packet the kernel could not track), which on its own is no cause
+// for alarm, so a rise only counts when the table was at least 90% full.
+func TableFullDrop(before, after uint64, conns, max int) bool {
+	return after > before && max > 0 && conns*10 >= max*9
+}
 
 // alerts derives the pressure alerts of a snapshot. connDropAgo and
 // pktDropAgo are seconds since the last drop (negative: none seen).

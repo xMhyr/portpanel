@@ -29,6 +29,7 @@ type Sampler struct {
 	cpuAvg      float64
 	sampledAt   time.Time
 	connDrops   uint64
+	connPeak    int // fullest table since the drop counter last changed
 	connDropAt  time.Time
 	pktDrops    uint64
 	pktDropAt   time.Time
@@ -87,13 +88,21 @@ func (s *Sampler) Sample() Snapshot {
 	out.CPUAvg = s.cpuAvg
 
 	cd, pd := s.conntrackDrops(now), softnetDrops()
+	// the drop statistics are read only every few seconds, so judge them
+	// against the fullest the table was since the last reading
+	if out.Conns > s.connPeak {
+		s.connPeak = out.Conns
+	}
 	if s.dropsPrimed {
-		if cd > s.connDrops {
+		if TableFullDrop(s.connDrops, cd, s.connPeak, out.ConnsMax) {
 			s.connDropAt = now
 		}
 		if pd > s.pktDrops {
 			s.pktDropAt = now
 		}
+	}
+	if cd != s.connDrops {
+		s.connPeak = out.Conns
 	}
 	s.connDrops, s.pktDrops, s.dropsPrimed = cd, pd, true
 	ago := func(t time.Time) float64 {
