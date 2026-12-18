@@ -28,7 +28,7 @@ const messages = {
       system: 'System', version: 'PortPanel version',
     },
     fw: {
-      title: 'Forwards', add: 'New forward', edit: 'Edit forward', name: 'Name', namePh: 'e.g. Germany server',
+      title: 'Forwards', add: 'New forward', edit: 'Edit forward', name: 'Name', namePh: 'e.g. Germany server', kind: 'Type', kindPh: 'e.g. Reality Vision', allKinds: 'All types',
       protocol: 'Protocol', listen: 'Port on this server', targetIp: 'Destination IP', targetPort: 'Destination port',
       note: 'Note', enable: 'Start forwarding when saved',
       colRoute: 'Route', colName: 'Name', colLive: 'Speed now', colUsage: 'Used',
@@ -129,7 +129,7 @@ const messages = {
       system: 'سیستم', version: 'نسخهٔ پورت‌پنل',
     },
     fw: {
-      title: 'فورواردها', add: 'فوروارد جدید', edit: 'ویرایش فوروارد', name: 'نام', namePh: 'مثلاً سرور آلمان',
+      title: 'فورواردها', add: 'فوروارد جدید', edit: 'ویرایش فوروارد', name: 'نام', namePh: 'مثلاً سرور آلمان', kind: 'نوع', kindPh: 'مثلاً Reality Vision', allKinds: 'همهٔ انواع',
       protocol: 'پروتکل', listen: 'پورت روی این سرور', targetIp: 'IP مقصد', targetPort: 'پورت مقصد',
       note: 'یادداشت', enable: 'بعد از ذخیره فوروارد شروع شود',
       colRoute: 'مسیر', colName: 'نام', colLive: 'سرعت فعلی', colUsage: 'مصرف',

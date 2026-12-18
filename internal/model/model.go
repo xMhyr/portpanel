@@ -39,8 +39,10 @@ func (p Protocol) Valid() bool { return p == TCP || p == UDP || p == Both }
 // the system passes Forward values around whole, so adding fields does not
 // break existing backends.
 type Forward struct {
-	ID         int64    `json:"id"`
-	Name       string   `json:"name"`
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+	// Kind says what runs behind the forward (e.g. "Reality Vision"); free text.
+	Kind       string   `json:"kind"`
 	Protocol   Protocol `json:"protocol"`
 	ListenPort int      `json:"listen_port"`
 	TargetIP   string   `json:"target_ip"`
@@ -89,6 +91,7 @@ func verr(code, format string, a ...any) error {
 func (f *Forward) Normalize() error {
 	f.Name = strings.TrimSpace(f.Name)
 	f.Note = strings.TrimSpace(f.Note)
+	f.Kind = strings.TrimSpace(f.Kind)
 	f.TargetIP = strings.TrimSpace(f.TargetIP)
 	f.Protocol = Protocol(strings.ToLower(string(f.Protocol)))
 	if f.Backend == "" {
@@ -96,6 +99,9 @@ func (f *Forward) Normalize() error {
 	}
 	if len(f.Name) > 64 {
 		return verr("name_too_long", "name is longer than 64 characters")
+	}
+	if len(f.Kind) > 32 {
+		return verr("kind_too_long", "type is longer than 32 characters")
 	}
 	if len(f.Note) > 500 {
 		return verr("note_too_long", "note is longer than 500 characters")

@@ -12,6 +12,8 @@ import Icon from './Icon.vue'
 const list = ref([])
 const loading = ref(true)
 const q = ref('')
+const kind = ref('') // '' = every type
+const kinds = computed(() => [...new Set(list.value.map((f) => f.kind).filter(Boolean))].sort())
 const sort = ref(localStorage.getItem('pp_sort') || 'port')
 watch(sort, (v) => localStorage.setItem('pp_sort', v))
 const editing = ref(null) // null = closed, {} = new, forward = edit
@@ -30,9 +32,10 @@ const used = (f) => live(f)[2] + live(f)[3]
 const shown = computed(() => {
   const s = q.value.trim().toLowerCase()
   let out = list.value
+  if (kind.value) out = out.filter((f) => f.kind === kind.value)
   if (s) {
     out = out.filter((f) =>
-      [f.name, f.note, f.target_ip, String(f.listen_port), String(f.target_port)].some((x) => x?.toLowerCase().includes(s)))
+      [f.name, f.kind, f.note, f.target_ip, String(f.listen_port), String(f.target_port)].some((x) => x?.toLowerCase().includes(s)))
   }
   const by = {
     port: (a, b) => a.listen_port - b.listen_port,
@@ -101,6 +104,10 @@ function saved(out, isNew) {
         <Icon name="search" />
         <input v-model="q" type="search" :placeholder="t('common.search')" :aria-label="t('common.search')" />
       </div>
+      <select v-if="kinds.length" v-model="kind" class="select-inline" :aria-label="t('fw.kind')">
+        <option value="">{{ t('fw.allKinds') }}</option>
+        <option v-for="k in kinds" :key="k" :value="k">{{ k }}</option>
+      </select>
       <select v-model="sort" class="select-inline" :aria-label="t('fw.sort')">
         <option value="port">{{ t('fw.sort') }}: {{ t('fw.sortPort') }}</option>
         <option value="name">{{ t('fw.sort') }}: {{ t('fw.sortName') }}</option>
@@ -138,7 +145,7 @@ function saved(out, isNew) {
         </label>
         <Route class="c-route" :port="f.listen_port" :protocol="f.protocol" :ip="f.target_ip" :target-port="f.target_port"
           :enabled="f.enabled" :flowing="speed(f) > 0" />
-        <div class="who"><strong v-if="f.name">{{ f.name }}</strong><span v-if="f.note">{{ f.note }}</span></div>
+        <div class="who"><strong v-if="f.name || f.kind">{{ f.name }}<span v-if="f.kind" class="kind" dir="ltr">{{ f.kind }}</span></strong><span v-if="f.note">{{ f.note }}</span></div>
         <div class="pair num tab c-live">
           <span><i class="key up"></i>{{ rate(live(f)[0]) }}</span>
           <span><i class="key down"></i>{{ rate(live(f)[1]) }}</span>
@@ -156,5 +163,5 @@ function saved(out, isNew) {
     </div>
   </section>
 
-  <ForwardDialog v-if="editing" :forward="editing.id ? editing : null" @close="editing = null" @saved="saved" />
+  <ForwardDialog v-if="editing" :forward="editing.id ? editing : null" :kinds="kinds" @close="editing = null" @saved="saved" />
 </template>

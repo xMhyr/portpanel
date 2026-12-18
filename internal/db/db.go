@@ -79,6 +79,8 @@ var migrations = []string{
 		action TEXT    NOT NULL,
 		detail TEXT    NOT NULL DEFAULT ''
 	);`,
+	// 2: what runs behind a forward
+	`ALTER TABLE forwards ADD COLUMN kind TEXT NOT NULL DEFAULT '';`,
 }
 
 func (d *DB) migrate(ctx context.Context) error {

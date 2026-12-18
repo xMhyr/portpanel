@@ -6,12 +6,14 @@ import { confirmBox } from '../ui.js'
 import Route from './Route.vue'
 import Icon from './Icon.vue'
 
-const props = defineProps({ forward: Object })
+const props = defineProps({ forward: Object, kinds: { type: Array, default: () => [] } })
+// common types, plus every type already in use
+const kindChoices = [...new Set(['Reality Vision', 'Reality', 'XHTTP Reality', 'TCP HTTP', 'WS TLS', 'gRPC', ...props.kinds])]
 const emit = defineEmits(['close', 'saved'])
 
 const f = reactive(props.forward
   ? { ...props.forward }
-  : { name: '', protocol: 'both', listen_port: '', target_ip: '', target_port: '', enabled: true, note: '' })
+  : { name: '', kind: '', protocol: 'both', listen_port: '', target_ip: '', target_port: '', enabled: true, note: '' })
 const error = ref('')
 const badField = ref('')
 const busy = ref(false)
@@ -83,9 +85,15 @@ function copyPort() {
               :aria-invalid="badField === 'tport'" />
           </label>
         </div>
-        <label class="field"><span>{{ t('fw.name') }}</span>
-          <input v-model="f.name" maxlength="64" :placeholder="t('fw.namePh')" />
-        </label>
+        <div class="fields">
+          <label class="field"><span>{{ t('fw.name') }}</span>
+            <input v-model="f.name" maxlength="64" :placeholder="t('fw.namePh')" />
+          </label>
+          <label class="field"><span>{{ t('fw.kind') }}</span>
+            <input v-model="f.kind" class="ltr" maxlength="32" list="kind-list" :placeholder="t('fw.kindPh')" autocomplete="off" />
+            <datalist id="kind-list"><option v-for="k in kindChoices" :key="k" :value="k" /></datalist>
+          </label>
+        </div>
         <label class="field"><span>{{ t('fw.note') }}</span>
           <textarea v-model="f.note" rows="2" maxlength="500"></textarea>
         </label>

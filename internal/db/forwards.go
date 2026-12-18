@@ -10,7 +10,7 @@ import (
 )
 
 const fwdCols = `id, name, protocol, listen_port, target_ip, target_port, enabled,
-	backend, note, upload, download, traffic_reset_at, created_at, updated_at`
+	backend, note, upload, download, traffic_reset_at, created_at, updated_at, kind`
 
 type scanner interface{ Scan(...any) error }
 
@@ -20,7 +20,7 @@ func scanForward(s scanner) (model.Forward, error) {
 	var enabled int
 	var resetAt, created, updated int64
 	err := s.Scan(&f.ID, &f.Name, &proto, &f.ListenPort, &f.TargetIP, &f.TargetPort,
-		&enabled, &f.Backend, &f.Note, &f.Upload, &f.Download, &resetAt, &created, &updated)
+		&enabled, &f.Backend, &f.Note, &f.Upload, &f.Download, &resetAt, &created, &updated, &f.Kind)
 	f.Protocol = model.Protocol(proto)
 	f.Enabled = enabled != 0
 	f.TrafficResetAt = unix(resetAt)
@@ -86,10 +86,10 @@ func (d *DB) CreateForward(ctx context.Context, f *model.Forward) error {
 	f.UpdatedAt = now
 	res, err := d.sql.ExecContext(ctx, `INSERT INTO forwards
 		(name, protocol, listen_port, target_ip, target_port, enabled, backend, note,
-		 upload, download, traffic_reset_at, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 upload, download, traffic_reset_at, created_at, updated_at, kind)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		f.Name, string(f.Protocol), f.ListenPort, f.TargetIP, f.TargetPort, b2i(f.Enabled),
-		f.Backend, f.Note, f.Upload, f.Download, ts(f.TrafficResetAt), ts(f.CreatedAt), ts(f.UpdatedAt))
+		f.Backend, f.Note, f.Upload, f.Download, ts(f.TrafficResetAt), ts(f.CreatedAt), ts(f.UpdatedAt), f.Kind)
 	if err != nil {
 		return err
 	}
@@ -102,9 +102,9 @@ func (d *DB) UpdateForward(ctx context.Context, f *model.Forward) error {
 	f.UpdatedAt = time.Now().UTC().Truncate(time.Second)
 	res, err := d.sql.ExecContext(ctx, `UPDATE forwards SET name = ?, protocol = ?,
 		listen_port = ?, target_ip = ?, target_port = ?, enabled = ?, backend = ?, note = ?,
-		updated_at = ? WHERE id = ?`,
+		updated_at = ?, kind = ? WHERE id = ?`,
 		f.Name, string(f.Protocol), f.ListenPort, f.TargetIP, f.TargetPort, b2i(f.Enabled),
-		f.Backend, f.Note, ts(f.UpdatedAt), f.ID)
+		f.Backend, f.Note, ts(f.UpdatedAt), f.Kind, f.ID)
 	if err != nil {
 		return err
 	}
@@ -189,10 +189,10 @@ func (d *DB) ReplaceForwards(ctx context.Context, fwds []model.Forward, replace 
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO forwards
 			(name, protocol, listen_port, target_ip, target_port, enabled, backend, note,
-			 upload, download, traffic_reset_at, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			 upload, download, traffic_reset_at, created_at, updated_at, kind)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			f.Name, string(f.Protocol), f.ListenPort, f.TargetIP, f.TargetPort, b2i(f.Enabled),
-			f.Backend, f.Note, f.Upload, f.Download, ts(f.TrafficResetAt), created, now); err != nil {
+			f.Backend, f.Note, f.Upload, f.Download, ts(f.TrafficResetAt), created, now, f.Kind); err != nil {
 			return err
 		}
 	}
