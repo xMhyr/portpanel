@@ -55,8 +55,42 @@ async function saveConn() {
   }
 }
 
+// old IPs: forwarded traffic to them is refused so users move to the new IP
+const retired = ref(null)
+const retiredIP = ref('')
+const retiredErr = ref('')
+const retiredBusy = ref(false)
+async function saveRetired(ips) {
+  retiredErr.value = ''
+  retiredBusy.value = true
+  try {
+    const r = await put('settings/retired', { ips })
+    retired.value = r
+    return r
+  } catch (e) {
+    retiredErr.value = errText(e)
+    return null
+  } finally {
+    retiredBusy.value = false
+  }
+}
+async function addRetired() {
+  const ip = retiredIP.value.trim()
+  if (!ip) return
+  if (!(await confirmBox(t('set.retiredConfirm', { ip }), { danger: true, action: t('set.retiredAdd') }))) return
+  const r = await saveRetired([...retired.value.ips.map((x) => x.ip), ip])
+  if (r) {
+    retiredIP.value = ''
+    toast(t('set.retiredDone', { n: fmtN(r.cut), ip }))
+  }
+}
+async function freeRetired(ip) {
+  if (await saveRetired(retired.value.ips.map((x) => x.ip).filter((x) => x !== ip))) toast(t('set.retiredFreed', { ip }))
+}
+
 onMounted(async () => {
   get('settings/connections').then(loadConn).catch(() => {})
+  get('settings/retired').then((r) => { retired.value = r }).catch(() => {})
   const r = await get('settings/panel')
   Object.assign(panel, r.panel)
   panel.base_path = panel.base_path.replace(/^\/|\/$/g, '')
@@ -205,6 +239,29 @@ const unitLabel = (u) => ({ auto_bytes: t('set.autoBytes'), auto_bits: t('set.au
           <button class="danger" type="button" :disabled="restarting" @click="restartConns">{{ t('set.restartConns') }}</button>
         </div>
         <p class="muted small" style="margin: 10px 0 0">{{ t('set.restartHint') }}</p>
+      </div>
+    </form>
+
+    <form v-if="retired" class="panel" @submit.prevent="addRetired">
+      <div class="panel-head"><h2>{{ t('set.retired') }}</h2></div>
+      <div class="panel-body">
+        <p v-if="retiredErr" class="form-error" role="alert">{{ retiredErr }}</p>
+        <p class="muted small" style="margin: 0 0 10px">{{ t('set.retiredIntro') }}</p>
+        <p class="muted small" style="margin: 0 0 14px">{{ t('set.retiredTip') }}</p>
+        <ul v-if="retired.ips.length" class="retired-list">
+          <li v-for="r in retired.ips" :key="r.ip">
+            <div>
+              <bdi class="ltr retired-ip">{{ r.ip }}</bdi>
+              <small class="muted">{{ r.on_server ? t('set.retiredOn') : t('set.retiredOff') }}</small>
+            </div>
+            <button type="button" :disabled="retiredBusy" @click="freeRetired(r.ip)">{{ t('set.retiredFree') }}</button>
+          </li>
+        </ul>
+        <label class="field"><span>{{ t('set.retiredPh') }}</span>
+          <input v-model.trim="retiredIP" class="ltr" inputmode="decimal" maxlength="15" spellcheck="false" required />
+          <small v-if="retired.primary">{{ t('set.retiredPrimary', { ip: retired.primary }) }}</small>
+        </label>
+        <button class="danger" type="submit" :disabled="retiredBusy || !retiredIP">{{ t('set.retiredAdd') }}</button>
       </div>
     </form>
     </div>

@@ -44,6 +44,15 @@ type ConnCounter interface {
 	ActiveConnections() (map[int64]int, error)
 }
 
+// Retirer is an optional capability: refuse forwarded traffic to some local
+// addresses (old floating IPs) so clients move to the new one.
+type Retirer interface {
+	// SetRetired sets the addresses; they take effect on the next Apply.
+	SetRetired(ips []string)
+	// DropTo forgets the tracked connections opened to ip.
+	DropTo(ctx context.Context, ip string) error
+}
+
 // RateLimiter is an optional capability for per-forward speed limits.
 type RateLimiter interface {
 	SupportsRateLimit() bool

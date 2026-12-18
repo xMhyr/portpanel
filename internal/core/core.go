@@ -34,6 +34,9 @@ type Service struct {
 
 	panelPort int
 
+	retired     []string       // see retired.go; guarded by mu
+	retiredGone map[string]int // health checks each retired IP has been off the server
+
 	engMu    sync.RWMutex
 	engErr   string
 	engReady bool
@@ -55,6 +58,8 @@ func (s *Service) Start(ctx context.Context) error {
 		return err
 	}
 	s.col.SetForwards(fwds)
+	s.retired = s.loadRetired(ctx)
+	s.mgr.SetRetired(s.retired)
 	if err := s.mgr.Init(ctx); err != nil {
 		s.setEngine(err)
 		s.log.Error("engine init", "err", err)
@@ -96,6 +101,7 @@ func (s *Service) healthLoop(ctx context.Context) {
 			return
 		case <-t.C:
 		}
+		s.pruneRetired(ctx)
 		if err := s.mgr.Healthy(ctx); err == nil {
 			ready, _ := s.EngineStatus()
 			if ready {

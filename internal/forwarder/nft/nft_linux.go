@@ -34,6 +34,27 @@ type Backend struct {
 	// kernel refuses it once (old kernel, missing module).
 	fastOff bool
 	fastOn  bool
+	retired []string // see Options.Retired; applied on the next Apply
+}
+
+// SetRetired implements forwarder.Retirer.
+func (b *Backend) SetRetired(ips []string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.retired = append([]string(nil), ips...)
+}
+
+// DropTo implements forwarder.Retirer: it forgets every tracked connection
+// opened to ip, fast-path entries included.
+func (b *Backend) DropTo(ctx context.Context, ip string) error {
+	if b.ct == "" {
+		return fmt.Errorf("conntrack tool not found (apt install conntrack)")
+	}
+	out, err := exec.CommandContext(ctx, b.ct, "-D", "--orig-dst", ip).CombinedOutput()
+	if err != nil && !bytes.Contains(out, []byte("0 flow entries")) {
+		return fmt.Errorf("conntrack: %v: %s", err, bytes.TrimSpace(out))
+	}
+	return nil
 }
 
 // New returns the nftables backend.
@@ -73,9 +94,9 @@ func (b *Backend) Init(ctx context.Context) error {
 func (b *Backend) Apply(ctx context.Context, fwds []model.Forward) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	opt := Options{}
+	opt := Options{Retired: b.retired}
 	if !b.fastOff {
-		opt = Options{Fast: true, Devices: b.devices(ctx, fwds)}
+		opt.Fast, opt.Devices = true, b.devices(ctx, fwds)
 	}
 	script, err := Render(fwds, opt)
 	if err != nil {
@@ -86,7 +107,7 @@ func (b *Backend) Apply(ctx context.Context, fwds []model.Forward) error {
 		// The kernel refused the fast path: keep forwarding on the plain path.
 		log.Printf("nft: fast path unavailable, using the standard path: %v", err)
 		b.fastOff = true
-		if script, err = Render(fwds, Options{}); err != nil {
+		if script, err = Render(fwds, Options{Retired: b.retired}); err != nil {
 			return err
 		}
 		err = b.run(ctx, script)

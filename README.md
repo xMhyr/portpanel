@@ -14,6 +14,7 @@ Forwarding runs in the Linux kernel (nftables DNAT), so it is fast and uses almo
 - Total traffic of the server and of all forwards; reset per forward, all forwards, or server
 - Download a backup and restore it (merge or replace, with preview and automatic safety backup)
 - Persian (RTL) and English UI, dark and light theme
+- Move users off an old IP: after a floating IP changes, connections still on the old one are cut and refused, so apps reconnect through the domain (SSH and the panel keep working)
 - Works next to Docker, ufw and Xray/3x-ui; self-repairs its rules if another tool removes them
 - HTTPS optional, secret URL path, random port, brute-force protection
 - Single static binary (~12 MB), small memory footprint (capped at 64 MB), no external services
@@ -71,6 +72,11 @@ client ──► server:LISTEN_PORT ──(nftables DNAT + masquerade)──► 
 - Counters are read over netlink (no process per sample). Sampling is every second only while
   someone has the panel open, otherwise every 5 seconds; totals are saved every 30 seconds.
 - The destination sees the server's IP as the client IP (masquerade).
+- **Old IPs** (Settings): forwarded flows whose original destination is a listed address are
+  refused in the forward hook (TCP reset, ICMP for UDP), ahead of the fast path, and their
+  tracked connections are removed while mid-stream pickup is briefly off, so clients reset at
+  once and reconnect through their domain. Traffic to the server itself is not forwarded and
+  is not affected. An address that has been off the server for 10 minutes is dropped from the list.
 
 ## Development
 

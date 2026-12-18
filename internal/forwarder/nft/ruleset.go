@@ -3,6 +3,7 @@ package nft
 
 import (
 	"fmt"
+	"net/netip"
 	"sort"
 	"strings"
 
@@ -34,6 +35,25 @@ type Options struct {
 	// per-packet CPU cost. Counting then happens at ingress on those devices.
 	Fast    bool
 	Devices []string
+	// Retired are local IPv4 addresses clients must leave (an old floating
+	// IP): forwarded traffic to them is refused with a reset, so clients
+	// reconnect and resolve their domain again. Traffic to the server itself
+	// (SSH, the panel) is not forwarded and stays untouched.
+	Retired []string
+}
+
+// normRetired validates and sorts the retired addresses.
+func normRetired(ips []string) ([]string, error) {
+	out := make([]string, 0, len(ips))
+	for _, s := range ips {
+		a, err := netip.ParseAddr(s)
+		if err != nil || !a.Is4() {
+			return nil, fmt.Errorf("retired address %q is not an IPv4 address", s)
+		}
+		out = append(out, a.String())
+	}
+	sort.Strings(out)
+	return out, nil
 }
 
 // Render builds a complete, atomic nft script for the given enabled forwards.
@@ -58,6 +78,10 @@ func Render(fwds []model.Forward, opt Options) (string, error) {
 		if f.ID <= 0 || f.ID > MaxID {
 			return "", fmt.Errorf("forward id %d out of range", f.ID)
 		}
+	}
+	retired, err := normRetired(opt.Retired)
+	if err != nil {
+		return "", err
 	}
 	fast := opt.Fast && len(opt.Devices) > 0
 	var quick, slow []model.Forward
@@ -85,6 +109,11 @@ func Render(fwds []model.Forward, opt Options) (string, error) {
 		writeElems(&b, len(quick), func(i int) string { return fmt.Sprintf("0x%08x", Mark(quick[i].ID)) })
 		b.WriteString("\t}\n")
 	}
+	if len(retired) > 0 {
+		b.WriteString("\tset retired {\n\t\ttype ipv4_addr\n")
+		writeElems(&b, len(retired), func(i int) string { return retired[i] })
+		b.WriteString("\t}\n")
+	}
 
 	b.WriteString("\tchain prerouting {\n\t\ttype nat hook prerouting priority -100; policy accept;\n")
 	for _, f := range fwds {
@@ -98,8 +127,15 @@ func Render(fwds []model.Forward, opt Options) (string, error) {
 	fmt.Fprintf(&b, "\tchain postrouting {\n\t\ttype nat hook postrouting priority 100; policy accept;\n"+
 		"\t\tct mark and 0x%08x == 0x%08x masquerade\n\t}\n", MarkMask, MarkBase)
 
-	fmt.Fprintf(&b, "\tchain forward {\n\t\ttype filter hook forward priority -150; policy accept;\n"+
-		"\t\tct mark and 0x%08x != 0x%08x return\n", MarkMask, MarkBase)
+	b.WriteString("\tchain forward {\n\t\ttype filter hook forward priority -150; policy accept;\n")
+	if len(retired) > 0 {
+		// Both directions of a flow opened to a retired address are refused,
+		// before the fast path can take it over: the client gets a TCP reset
+		// (or ICMP for UDP) and reconnects to the address its domain has now.
+		b.WriteString("\t\tct original ip daddr @retired meta l4proto tcp reject with tcp reset\n" +
+			"\t\tct original ip daddr @retired reject\n")
+	}
+	fmt.Fprintf(&b, "\t\tct mark and 0x%08x != 0x%08x return\n", MarkMask, MarkBase)
 	if fast && len(quick) > 0 {
 		b.WriteString("\t\tct mark @fast meta l4proto { tcp, udp } flow add @ft return\n")
 	}

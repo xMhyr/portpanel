@@ -254,6 +254,30 @@ func (s *Server) restartForwarding(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"cut": n, "status": hostcompat.ConntrackNow()})
 }
 
+// retired: old floating IPs whose clients are moved to the new address.
+func (s *Server) getRetired(w http.ResponseWriter, r *http.Request) {
+	ips, primary := s.Core.Retired(r.Context())
+	writeJSON(w, http.StatusOK, map[string]any{"ips": ips, "primary": primary})
+}
+
+func (s *Server) putRetired(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		IPs []string `json:"ips"`
+	}
+	if err := readJSON(r, &body, 4<<10); err != nil {
+		s.fail(w, err)
+		return
+	}
+	n, err := s.Core.SetRetired(r.Context(), body.IPs)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	s.DB.Audit(r.Context(), clientIP(r), "settings_retired", fmt.Sprintf("ips=%s cut=%d", strings.Join(body.IPs, ","), n))
+	ips, primary := s.Core.Retired(r.Context())
+	writeJSON(w, http.StatusOK, map[string]any{"ips": ips, "primary": primary, "cut": n})
+}
+
 // connections: the kernel's connection table (limit and idle timeout).
 func (s *Server) getConnections(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{

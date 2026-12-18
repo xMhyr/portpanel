@@ -93,3 +93,31 @@ func TestParseCounterName(t *testing.T) {
 		}
 	}
 }
+
+func TestRenderRetired(t *testing.T) {
+	fw := []model.Forward{{ID: 1, Protocol: model.TCP, ListenPort: 8443, TargetIP: "1.2.3.4", TargetPort: 443}}
+	out, err := Render(fw, Options{Fast: true, Devices: []string{"eth0"}, Retired: []string{"91.98.103.140", "5.6.7.8"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"set retired {\n\t\ttype ipv4_addr\n\t\telements = { 5.6.7.8, 91.98.103.140 }",
+		"ct original ip daddr @retired meta l4proto tcp reject with tcp reset\n\t\tct original ip daddr @retired reject\n\t\tct mark and",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+	// the refusal must come before the fast path takes a flow over
+	if strings.Index(out, "@retired reject") > strings.Index(out, "flow add @ft") {
+		t.Error("retired rules must precede the flowtable rule")
+	}
+	if out, _ := Render(fw, Options{}); strings.Contains(out, "retired") {
+		t.Error("no retired addresses must render no retired rules")
+	}
+	for _, bad := range []string{"1.2.3", "::1", "1.2.3.4 } ; flush ruleset"} {
+		if _, err := Render(fw, Options{Retired: []string{bad}}); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+}

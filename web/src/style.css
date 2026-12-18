@@ -394,3 +394,10 @@ table { width: 100%; border-collapse: collapse; }
   .route-row .c-route { min-width: 0; }
   .ledger .hide-sm { display: none; }
 }
+
+/* old IPs list (Settings) */
+.retired-list { list-style: none; margin: 0 0 16px; padding: 0; border: 1px solid var(--rule); border-radius: 8px; }
+.retired-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; }
+.retired-list li + li { border-top: 1px solid var(--rule); }
+.retired-list li > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.retired-ip { font-variant-numeric: tabular-nums; font-weight: 600; }

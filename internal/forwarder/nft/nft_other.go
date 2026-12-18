@@ -76,6 +76,8 @@ func (b *Backend) Counters() (map[int64]model.Traffic, error) {
 }
 
 func (b *Backend) DropConnections(context.Context, int64) error { return nil }
+func (b *Backend) SetRetired([]string)                          {}
+func (b *Backend) DropTo(context.Context, string) error         { return nil }
 func (b *Backend) Healthy(context.Context) error                { return nil }
 func (b *Backend) Teardown(context.Context) error               { return nil }
 func (b *Backend) Close() error                                 { return nil }

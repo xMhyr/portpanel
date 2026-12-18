@@ -25,6 +25,8 @@ const (
 	EngineRepaired      Type = "engine.repaired"
 	EngineError         Type = "engine.error"
 	ForwardingRestarted Type = "forwarding.restarted"
+	IPsRetired          Type = "ips.retired"
+	RetiredRemoved      Type = "ips.retired_removed"
 )
 
 // Event is something that happened.

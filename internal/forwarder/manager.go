@@ -95,6 +95,27 @@ func (m *Manager) DropConnections(ctx context.Context, f model.Forward) error {
 	return b.DropConnections(ctx, f.ID)
 }
 
+// SetRetired passes the retired addresses to every backend that supports
+// them; call Apply afterwards.
+func (m *Manager) SetRetired(ips []string) {
+	for _, n := range m.order {
+		if r, ok := m.backends[n].(Retirer); ok {
+			r.SetRetired(ips)
+		}
+	}
+}
+
+// DropTo forgets connections opened to ip on every backend that can.
+func (m *Manager) DropTo(ctx context.Context, ip string) error {
+	var errs []error
+	for _, n := range m.order {
+		if r, ok := m.backends[n].(Retirer); ok {
+			errs = append(errs, r.DropTo(ctx, ip))
+		}
+	}
+	return errors.Join(errs...)
+}
+
 // Healthy checks every backend.
 func (m *Manager) Healthy(ctx context.Context) error {
 	var errs []error
